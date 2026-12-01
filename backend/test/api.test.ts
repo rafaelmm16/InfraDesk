@@ -67,7 +67,32 @@ describe("Security & SLA Core Primitives", () => {
   });
 });
 
-describe("InfraDesk Fastify API, RBAC, Telemetry & AD Sync", () => {
+describe("InfraDesk Fastify API, RBAC, Users, Telemetry & AD Sync", () => {
+  it("initializes clean production database with only 1 admin account and zero fake data", async () => {
+    const { app, store } = await buildApp({
+      dbPath: ":memory:",
+      jwtSecret: "test-jwt",
+      agentApiKey: "test-agent-key",
+      seed: "admin_only",
+    });
+
+    assert.equal(store.listUsers().length, 1);
+    assert.equal(store.listAssets().length, 0);
+    assert.equal(store.listTickets().length, 0);
+
+    const adminLogin = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: { email: "admin@infradesk.dev", password: "Admin@2026" },
+    });
+    assert.equal(adminLogin.statusCode, 200);
+    const { user } = adminLogin.json<{ user: { role: string; lastLoginAt: string | null } }>();
+    assert.equal(user.role, "admin");
+    assert.ok(user.lastLoginAt);
+
+    await app.close();
+  });
+
   it("enforces JWT authentication and RBAC write restrictions for viewer role", async () => {
     const { app } = await buildApp({
       dbPath: ":memory:",
@@ -112,6 +137,182 @@ describe("InfraDesk Fastify API, RBAC, Telemetry & AD Sync", () => {
       },
     });
     assert.equal(forbiddenCreate.statusCode, 403);
+
+    await app.close();
+  });
+
+  it("supports full user lifecycle, password management, requester isolation, and DB reset", async () => {
+    const { app } = await buildApp({
+      dbPath: ":memory:",
+      jwtSecret: "test-jwt",
+      agentApiKey: "test-agent-key",
+      seed: "admin_only",
+    });
+
+    const adminAuth = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: { email: "admin@infradesk.dev", password: "Admin@2026" },
+    });
+    const { token: adminToken, user: adminUser } = adminAuth.json<{
+      token: string;
+      user: { id: string };
+    }>();
+
+    // Prevent deactivating last active admin / own account
+    const selfDisable = await app.inject({
+      method: "PATCH",
+      url: `/api/users/${adminUser.id}`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { active: false },
+    });
+    assert.equal(selfDisable.statusCode, 400);
+
+    // Admin creates a requester (colaborador) and a technician
+    const createReqRes = await app.inject({
+      method: "POST",
+      url: "/api/users",
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {
+        name: "João Colaborador",
+        email: "joao@empresa.com.br",
+        password: "Senha@123",
+        role: "requester",
+        department: "Comercial",
+        jobTitle: "Executivo de Contas",
+      },
+    });
+    assert.equal(createReqRes.statusCode, 201);
+    const requesterUser = createReqRes.json<{ user: { id: string; role: string } }>().user;
+    assert.equal(requesterUser.role, "requester");
+
+    // Duplicate email -> 409
+    const dupRes = await app.inject({
+      method: "POST",
+      url: "/api/users",
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {
+        name: "Outro João",
+        email: "joao@empresa.com.br",
+        password: "Senha@123",
+        role: "viewer",
+        department: "TI",
+      },
+    });
+    assert.equal(dupRes.statusCode, 409);
+
+    // Login as requester
+    const reqLogin = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: { email: "joao@empresa.com.br", password: "Senha@123" },
+    });
+    assert.equal(reqLogin.statusCode, 200);
+    const { token: reqToken } = reqLogin.json<{ token: string }>();
+
+    // Requester opens their own ticket
+    const reqTicketCreate = await app.inject({
+      method: "POST",
+      url: "/api/tickets",
+      headers: { authorization: `Bearer ${reqToken}` },
+      payload: {
+        title: "Erro ao conectar na VPN corporativa",
+        description: "Cliente VPN apresenta falha de certificado ao iniciar sessão.",
+        category: "network",
+        priority: "high",
+      },
+    });
+    assert.equal(reqTicketCreate.statusCode, 201);
+    const ownTicketId = reqTicketCreate.json<{ ticket: { id: string } }>().ticket.id;
+
+    // Admin opens an internal ticket for another sector
+    const otherTicketCreate = await app.inject({
+      method: "POST",
+      url: "/api/tickets",
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {
+        title: "Manutenção de switch core",
+        description: "Atualização de firmware agendada para sábado.",
+        category: "network",
+        priority: "low",
+        requesterName: "Infra TI",
+        requesterDepartment: "TI",
+      },
+    });
+    const otherTicketId = otherTicketCreate.json<{ ticket: { id: string } }>().ticket.id;
+
+    // Admin posts an internal comment on requester's ticket
+    await app.inject({
+      method: "POST",
+      url: `/api/tickets/${ownTicketId}/comments`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { body: "Nota interna: checar logs do firewall.", internal: true },
+    });
+
+    // Requester only sees their own ticket (1, not 2) and does NOT see internal comments
+    const reqTickets = await app.inject({
+      method: "GET",
+      url: "/api/tickets",
+      headers: { authorization: `Bearer ${reqToken}` },
+    });
+    assert.equal(reqTickets.json<{ tickets: unknown[] }>().tickets.length, 1);
+
+    const reqDetailOwn = await app.inject({
+      method: "GET",
+      url: `/api/tickets/${ownTicketId}`,
+      headers: { authorization: `Bearer ${reqToken}` },
+    });
+    assert.equal(reqDetailOwn.statusCode, 200);
+    assert.equal(reqDetailOwn.json<{ comments: unknown[] }>().comments.length, 0);
+
+    const reqDetailOther = await app.inject({
+      method: "GET",
+      url: `/api/tickets/${otherTicketId}`,
+      headers: { authorization: `Bearer ${reqToken}` },
+    });
+    assert.equal(reqDetailOther.statusCode, 403);
+
+    // Requester changes their own password
+    const changePass = await app.inject({
+      method: "POST",
+      url: "/api/auth/change-password",
+      headers: { authorization: `Bearer ${reqToken}` },
+      payload: { currentPassword: "Senha@123", newPassword: "NovaSenha@456" },
+    });
+    assert.equal(changePass.statusCode, 200);
+
+    // Admin deactivates requester -> existing JWT token is immediately blocked
+    const disableRes = await app.inject({
+      method: "PATCH",
+      url: `/api/users/${requesterUser.id}`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { active: false },
+    });
+    assert.equal(disableRes.statusCode, 200);
+
+    const blockedReqCall = await app.inject({
+      method: "GET",
+      url: "/api/tickets",
+      headers: { authorization: `Bearer ${reqToken}` },
+    });
+    assert.equal(blockedReqCall.statusCode, 403);
+
+    // Admin resets database to clean state
+    const resetRes = await app.inject({
+      method: "POST",
+      url: "/api/admin/reset-database",
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { mode: "clean" },
+    });
+    assert.equal(resetRes.statusCode, 200);
+    const { token: freshToken } = resetRes.json<{ token: string }>();
+
+    const usersAfterReset = await app.inject({
+      method: "GET",
+      url: "/api/users",
+      headers: { authorization: `Bearer ${freshToken}` },
+    });
+    assert.equal(usersAfterReset.json<{ users: unknown[] }>().users.length, 1);
 
     await app.close();
   });

@@ -23,10 +23,38 @@ interface UserRecord extends User {
   passwordHash: string;
 }
 
+export type SeedMode = boolean | "admin_only";
+
+export interface QuickLoginAccount {
+  name: string;
+  email: string;
+  role: Role;
+  department: string;
+  defaultPassword: string;
+}
+
+const KNOWN_TEST_ACCOUNTS: Array<{ email: string; defaultPassword: string }> = [
+  { email: "admin@infradesk.dev", defaultPassword: "Admin@2026" },
+  { email: "tech@infradesk.dev", defaultPassword: "Tech@2026" },
+  { email: "solicitante@infradesk.dev", defaultPassword: "User@2026" },
+  { email: "auditor@infradesk.dev", defaultPassword: "Audit@2026" },
+];
+
+export class DomainRuleError extends Error {
+  public readonly statusCode: number;
+  public readonly code: string;
+
+  constructor(message: string, statusCode = 400, code = "DOMAIN_RULE_ERROR") {
+    super(message);
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
+
 export class InfraDeskStore {
   public readonly db: DatabaseSync;
 
-  constructor(dbPath = ":memory:", options: { seed?: boolean } = { seed: true }) {
+  constructor(dbPath = ":memory:", options: { seed?: SeedMode } = { seed: true }) {
     if (dbPath !== ":memory:") {
       mkdirSync(dirname(dbPath), { recursive: true });
     }
@@ -35,8 +63,11 @@ export class InfraDeskStore {
     this.db.exec("PRAGMA foreign_keys = ON;");
     this.migrate();
 
-    if (options.seed !== false) {
-      this.seedIfEmpty();
+    const seedOption = options.seed ?? true;
+    if (seedOption === true) {
+      this.seedIfEmpty("demo");
+    } else if (seedOption === "admin_only") {
+      this.seedIfEmpty("clean");
     }
   }
 
@@ -51,9 +82,13 @@ export class InfraDeskStore {
         name TEXT NOT NULL,
         email TEXT NOT NULL UNIQUE,
         password_hash TEXT NOT NULL,
-        role TEXT NOT NULL CHECK (role IN ('admin', 'technician', 'viewer')),
+        role TEXT NOT NULL CHECK (role IN ('admin', 'technician', 'requester', 'viewer')),
         department TEXT NOT NULL,
-        created_at TEXT NOT NULL
+        job_title TEXT NOT NULL DEFAULT '',
+        active INTEGER NOT NULL DEFAULT 1,
+        last_login_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
       );
 
       CREATE TABLE IF NOT EXISTS assets (
@@ -109,6 +144,7 @@ export class InfraDeskStore {
         priority TEXT NOT NULL CHECK (priority IN ('critical', 'high', 'medium', 'low')),
         status TEXT NOT NULL CHECK (status IN ('open', 'in_progress', 'waiting_user', 'resolved', 'closed')),
         asset_id TEXT REFERENCES assets(id) ON DELETE SET NULL,
+        requester_id TEXT REFERENCES users(id) ON DELETE SET NULL,
         requester_name TEXT NOT NULL,
         requester_department TEXT NOT NULL,
         assignee_id TEXT REFERENCES users(id) ON DELETE SET NULL,
@@ -145,6 +181,62 @@ export class InfraDeskStore {
         created_at TEXT NOT NULL
       );
     `);
+
+    // Upgrade legacy users table if missing 'requester' role constraint or new columns
+    const usersMaster = this.db
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'")
+      .get() as { sql?: string } | undefined;
+
+    if (usersMaster?.sql && !usersMaster.sql.includes("'requester'")) {
+      const cols = this.db.prepare("PRAGMA table_info(users)").all() as Array<{ name: string }>;
+      const colNames = new Set(cols.map((c) => c.name));
+      const jobTitleExpr = colNames.has("job_title") ? "job_title" : "''";
+      const activeExpr = colNames.has("active") ? "active" : "1";
+      const lastLoginExpr = colNames.has("last_login_at") ? "last_login_at" : "NULL";
+      const updatedAtExpr = colNames.has("updated_at") ? "updated_at" : "created_at";
+
+      this.db.exec("PRAGMA foreign_keys = OFF;");
+      try {
+        this.db.exec(`
+          BEGIN;
+          CREATE TABLE users_upgraded (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            email TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL CHECK (role IN ('admin', 'technician', 'requester', 'viewer')),
+            department TEXT NOT NULL,
+            job_title TEXT NOT NULL DEFAULT '',
+            active INTEGER NOT NULL DEFAULT 1,
+            last_login_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );
+          INSERT INTO users_upgraded
+            (id, name, email, password_hash, role, department, job_title, active, last_login_at, created_at, updated_at)
+          SELECT
+            id, name, email, password_hash, role, department,
+            ${jobTitleExpr}, ${activeExpr}, ${lastLoginExpr}, created_at, ${updatedAtExpr}
+          FROM users;
+          DROP TABLE users;
+          ALTER TABLE users_upgraded RENAME TO users;
+          COMMIT;
+        `);
+      } catch (err) {
+        this.db.exec("ROLLBACK;");
+        throw err;
+      } finally {
+        this.db.exec("PRAGMA foreign_keys = ON;");
+      }
+    }
+
+    // Ensure tickets table has requester_id column on legacy databases
+    const ticketCols = this.db.prepare("PRAGMA table_info(tickets)").all() as Array<{
+      name: string;
+    }>;
+    if (!ticketCols.some((c) => c.name === "requester_id")) {
+      this.db.exec("ALTER TABLE tickets ADD COLUMN requester_id TEXT REFERENCES users(id) ON DELETE SET NULL;");
+    }
   }
 
   private mapUser(row: Record<string, unknown>): UserRecord {
@@ -155,8 +247,17 @@ export class InfraDeskStore {
       passwordHash: String(row.password_hash),
       role: String(row.role) as Role,
       department: String(row.department),
+      jobTitle: String(row.job_title ?? ""),
+      active: row.active === undefined ? true : Number(row.active) === 1,
+      lastLoginAt: row.last_login_at ? String(row.last_login_at) : null,
       createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at ?? row.created_at),
     };
+  }
+
+  private stripPassword(record: UserRecord): User {
+    const { passwordHash: _ignored, ...user } = record;
+    return user;
   }
 
   private mapAsset(row: Record<string, unknown>): Asset {
@@ -219,6 +320,7 @@ export class InfraDeskStore {
       status,
       assetId: row.asset_id ? String(row.asset_id) : null,
       assetHostname: row.asset_hostname ? String(row.asset_hostname) : null,
+      requesterId: row.requester_id ? String(row.requester_id) : null,
       requesterName: String(row.requester_name),
       requesterDepartment: String(row.requester_department),
       assigneeId: row.assignee_id ? String(row.assignee_id) : null,
@@ -233,15 +335,32 @@ export class InfraDeskStore {
     };
   }
 
-  public authenticateUser(email: string, password: string): User | null {
+  public authenticateUserResult(
+    email: string,
+    password: string
+  ): { status: "ok"; user: User } | { status: "disabled" } | { status: "invalid" } {
     const row = this.db
       .prepare("SELECT * FROM users WHERE lower(email) = lower(?)")
-      .get(email) as Record<string, unknown> | undefined;
-    if (!row) return null;
+      .get(email.trim()) as Record<string, unknown> | undefined;
+    if (!row) return { status: "invalid" };
     const record = this.mapUser(row);
-    if (!verifyPassword(password, record.passwordHash)) return null;
-    const { passwordHash: _ignored, ...user } = record;
-    return user;
+    if (!verifyPassword(password, record.passwordHash)) {
+      return { status: "invalid" };
+    }
+    if (!record.active) {
+      return { status: "disabled" };
+    }
+
+    const now = new Date().toISOString();
+    this.db.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").run(now, record.id);
+    record.lastLoginAt = now;
+
+    return { status: "ok", user: this.stripPassword(record) };
+  }
+
+  public authenticateUser(email: string, password: string): User | null {
+    const res = this.authenticateUserResult(email, password);
+    return res.status === "ok" ? res.user : null;
   }
 
   public getUserById(id: string): User | null {
@@ -249,18 +368,265 @@ export class InfraDeskStore {
       | Record<string, unknown>
       | undefined;
     if (!row) return null;
-    const { passwordHash: _ignored, ...user } = this.mapUser(row);
-    return user;
+    return this.stripPassword(this.mapUser(row));
   }
 
-  public listUsers(): User[] {
+  public getUserByEmail(email: string): User | null {
+    const row = this.db
+      .prepare("SELECT * FROM users WHERE lower(email) = lower(?)")
+      .get(email.trim()) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return this.stripPassword(this.mapUser(row));
+  }
+
+  public listUsers(filters?: { role?: string; active?: string; search?: string }): User[] {
+    const clauses: string[] = [];
+    const params: Array<string | number> = [];
+
+    if (filters?.role && filters.role !== "all") {
+      clauses.push("role = ?");
+      params.push(filters.role);
+    }
+    if (filters?.active === "true") {
+      clauses.push("active = 1");
+    } else if (filters?.active === "false") {
+      clauses.push("active = 0");
+    }
+    if (filters?.search) {
+      clauses.push(
+        "(lower(name) LIKE ? OR lower(email) LIKE ? OR lower(department) LIKE ? OR lower(job_title) LIKE ?)"
+      );
+      const q = `%${filters.search.toLowerCase()}%`;
+      params.push(q, q, q, q);
+    }
+
+    const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
     const rows = this.db
-      .prepare("SELECT * FROM users ORDER BY role ASC, name ASC")
-      .all() as Array<Record<string, unknown>>;
-    return rows.map((r) => {
-      const { passwordHash: _ignored, ...user } = this.mapUser(r);
-      return user;
-    });
+      .prepare(
+        `SELECT * FROM users ${whereSql}
+         ORDER BY
+           active DESC,
+           CASE role
+             WHEN 'admin' THEN 1
+             WHEN 'technician' THEN 2
+             WHEN 'requester' THEN 3
+             ELSE 4
+           END,
+           name ASC`
+      )
+      .all(...params) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.stripPassword(this.mapUser(r)));
+  }
+
+  public listQuickLoginAccounts(): QuickLoginAccount[] {
+    const available: QuickLoginAccount[] = [];
+    for (const candidate of KNOWN_TEST_ACCOUNTS) {
+      const row = this.db
+        .prepare("SELECT * FROM users WHERE lower(email) = lower(?) AND active = 1")
+        .get(candidate.email) as Record<string, unknown> | undefined;
+      if (!row) continue;
+      const record = this.mapUser(row);
+      if (verifyPassword(candidate.defaultPassword, record.passwordHash)) {
+        available.push({
+          name: record.name,
+          email: record.email,
+          role: record.role,
+          department: record.department,
+          defaultPassword: candidate.defaultPassword,
+        });
+      }
+    }
+    return available;
+  }
+
+  private countActiveAdminsExcluding(excludeUserId: string): number {
+    const row = this.db
+      .prepare("SELECT COUNT(*) as total FROM users WHERE role = 'admin' AND active = 1 AND id != ?")
+      .get(excludeUserId) as { total: number };
+    return Number(row.total);
+  }
+
+  public createUser(input: {
+    name: string;
+    email: string;
+    password: string;
+    role: Role;
+    department: string;
+    jobTitle?: string;
+    active?: boolean;
+  }): User {
+    const normalizedEmail = input.email.trim().toLowerCase();
+    if (this.getUserByEmail(normalizedEmail)) {
+      throw new DomainRuleError(
+        "Já existe um usuário cadastrado com este endereço de e-mail.",
+        409,
+        "EMAIL_CONFLICT"
+      );
+    }
+
+    const id = randomUUID();
+    const now = new Date().toISOString();
+    const passwordHash = hashPassword(input.password);
+    const active = input.active === false ? 0 : 1;
+
+    this.db
+      .prepare(
+        `INSERT INTO users
+         (id, name, email, password_hash, role, department, job_title, active, last_login_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`
+      )
+      .run(
+        id,
+        input.name.trim(),
+        normalizedEmail,
+        passwordHash,
+        input.role,
+        input.department.trim(),
+        (input.jobTitle ?? "").trim(),
+        active,
+        now,
+        now
+      );
+
+    return this.getUserById(id)!;
+  }
+
+  public updateUser(
+    id: string,
+    patch: Partial<{
+      name: string;
+      email: string;
+      role: Role;
+      department: string;
+      jobTitle: string;
+      active: boolean;
+    }>,
+    actorId?: string
+  ): User | null {
+    const existingRow = this.db.prepare("SELECT * FROM users WHERE id = ?").get(id) as
+      | Record<string, unknown>
+      | undefined;
+    if (!existingRow) return null;
+    const existing = this.mapUser(existingRow);
+
+    const nextEmail = patch.email ? patch.email.trim().toLowerCase() : existing.email;
+    if (nextEmail !== existing.email.toLowerCase()) {
+      const collision = this.getUserByEmail(nextEmail);
+      if (collision && collision.id !== id) {
+        throw new DomainRuleError(
+          "Já existe outro usuário utilizando este endereço de e-mail.",
+          409,
+          "EMAIL_CONFLICT"
+        );
+      }
+    }
+
+    const nextRole = patch.role ?? existing.role;
+    const nextActive = patch.active === undefined ? existing.active : patch.active;
+
+    if (actorId && actorId === id && !nextActive) {
+      throw new DomainRuleError(
+        "Você não pode desativar a própria conta em uso.",
+        400,
+        "SELF_DEACTIVATION_FORBIDDEN"
+      );
+    }
+
+    if (actorId && actorId === id && existing.role === "admin" && nextRole !== "admin") {
+      throw new DomainRuleError(
+        "Você não pode remover seu próprio privilégio de administrador.",
+        400,
+        "SELF_DEMOTION_FORBIDDEN"
+      );
+    }
+
+    if (
+      existing.role === "admin" &&
+      existing.active &&
+      (nextRole !== "admin" || !nextActive) &&
+      this.countActiveAdminsExcluding(id) === 0
+    ) {
+      throw new DomainRuleError(
+        "O sistema deve manter pelo menos um administrador ativo.",
+        400,
+        "LAST_ADMIN_PROTECTED"
+      );
+    }
+
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `UPDATE users SET
+          name = ?, email = ?, role = ?, department = ?, job_title = ?, active = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .run(
+        patch.name !== undefined ? patch.name.trim() : existing.name,
+        nextEmail,
+        nextRole,
+        patch.department !== undefined ? patch.department.trim() : existing.department,
+        patch.jobTitle !== undefined ? patch.jobTitle.trim() : existing.jobTitle,
+        nextActive ? 1 : 0,
+        now,
+        id
+      );
+
+    return this.getUserById(id);
+  }
+
+  public changeUserPassword(
+    id: string,
+    currentPassword: string,
+    newPassword: string
+  ): boolean {
+    const row = this.db.prepare("SELECT * FROM users WHERE id = ?").get(id) as
+      | Record<string, unknown>
+      | undefined;
+    if (!row) return false;
+    const record = this.mapUser(row);
+    if (!verifyPassword(currentPassword, record.passwordHash)) {
+      throw new DomainRuleError("A senha atual informada está incorreta.", 400, "INVALID_PASSWORD");
+    }
+
+    const now = new Date().toISOString();
+    this.db
+      .prepare("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?")
+      .run(hashPassword(newPassword), now, id);
+    return true;
+  }
+
+  public adminResetUserPassword(id: string, newPassword: string): User | null {
+    const existing = this.getUserById(id);
+    if (!existing) return null;
+    const now = new Date().toISOString();
+    this.db
+      .prepare("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?")
+      .run(hashPassword(newPassword), now, id);
+    return this.getUserById(id);
+  }
+
+  public deleteUser(id: string, actorId?: string): User | null {
+    const existing = this.getUserById(id);
+    if (!existing) return null;
+
+    if (actorId && actorId === id) {
+      throw new DomainRuleError(
+        "Você não pode excluir sua própria conta em uso.",
+        400,
+        "SELF_DELETE_FORBIDDEN"
+      );
+    }
+
+    if (existing.role === "admin" && existing.active && this.countActiveAdminsExcluding(id) === 0) {
+      throw new DomainRuleError(
+        "Não é possível excluir o único administrador ativo do sistema.",
+        400,
+        "LAST_ADMIN_PROTECTED"
+      );
+    }
+
+    this.db.prepare("DELETE FROM users WHERE id = ?").run(id);
+    return existing;
   }
 
   public recordAudit(entry: {
@@ -637,7 +1003,6 @@ export class InfraDeskStore {
         now
       );
 
-    // Keep last 60 samples per endpoint so SQLite stays compact
     this.db
       .prepare(
         `DELETE FROM telemetry_samples
@@ -661,7 +1026,6 @@ export class InfraDeskStore {
       recordedAt: now,
     };
 
-    // Proactive Auto-Ticket Correlation Engine when critical saturation is detected
     let autoTicket: Ticket | null = null;
     const breaches: string[] = [];
     if (payload.cpuPercent >= 92) breaches.push(`CPU em ${payload.cpuPercent.toFixed(0)}%`);
@@ -780,10 +1144,15 @@ export class InfraDeskStore {
     priority?: string;
     assetId?: string;
     search?: string;
+    requesterOnly?: { userId: string; userName: string };
   }): Ticket[] {
     const clauses: string[] = [];
     const params: Array<string | number> = [];
 
+    if (filters?.requesterOnly) {
+      clauses.push("(t.requester_id = ? OR lower(t.requester_name) = lower(?))");
+      params.push(filters.requesterOnly.userId, filters.requesterOnly.userName);
+    }
     if (filters?.status && filters.status !== "all") {
       clauses.push("t.status = ?");
       params.push(filters.status);
@@ -846,12 +1215,18 @@ export class InfraDeskStore {
     return row ? this.mapTicket(row) : null;
   }
 
+  public canRequesterAccessTicket(ticket: Ticket, user: { id: string; name: string }): boolean {
+    if (ticket.requesterId && ticket.requesterId === user.id) return true;
+    return ticket.requesterName.toLowerCase() === user.name.toLowerCase();
+  }
+
   public createTicket(input: {
     title: string;
     description: string;
     category: TicketCategory;
     priority: TicketPriority;
     assetId?: string | null;
+    requesterId?: string | null;
     requesterName: string;
     requesterDepartment: string;
     assigneeId?: string | null;
@@ -868,9 +1243,9 @@ export class InfraDeskStore {
       .prepare(
         `INSERT INTO tickets (
           id, code, title, description, category, priority, status, asset_id,
-          requester_name, requester_department, assignee_id, auto_generated,
+          requester_id, requester_name, requester_department, assignee_id, auto_generated,
           sla_due_at, resolved_at, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, NULL, ?, ?)`
+        ) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`
       )
       .run(
         id,
@@ -880,6 +1255,7 @@ export class InfraDeskStore {
         input.category,
         input.priority,
         input.assetId ?? null,
+        input.requesterId ?? null,
         input.requesterName,
         input.requesterDepartment,
         input.assigneeId ?? null,
@@ -950,10 +1326,11 @@ export class InfraDeskStore {
     return this.getTicketById(id);
   }
 
-  public listTicketComments(ticketId: string): TicketComment[] {
-    const rows = this.db
-      .prepare("SELECT * FROM ticket_comments WHERE ticket_id = ? ORDER BY created_at ASC")
-      .all(ticketId) as Array<Record<string, unknown>>;
+  public listTicketComments(ticketId: string, includeInternal = true): TicketComment[] {
+    const sql = includeInternal
+      ? "SELECT * FROM ticket_comments WHERE ticket_id = ? ORDER BY created_at ASC"
+      : "SELECT * FROM ticket_comments WHERE ticket_id = ? AND internal = 0 ORDER BY created_at ASC";
+    const rows = this.db.prepare(sql).all(ticketId) as Array<Record<string, unknown>>;
 
     return rows.map((r) => ({
       id: String(r.id),
@@ -1074,49 +1451,112 @@ export class InfraDeskStore {
     };
   }
 
-  private seedIfEmpty(): void {
+  public resetDatabase(mode: "clean" | "demo" = "clean"): {
+    mode: "clean" | "demo";
+    adminUser: User;
+  } {
+    this.db.exec("BEGIN IMMEDIATE;");
+    try {
+      this.db.exec(`
+        DELETE FROM ticket_comments;
+        DELETE FROM tickets;
+        DELETE FROM telemetry_samples;
+        DELETE FROM assets;
+        DELETE FROM audit_logs;
+        DELETE FROM users;
+        DELETE FROM sqlite_sequence;
+      `);
+      this.db.exec("COMMIT;");
+    } catch (err) {
+      this.db.exec("ROLLBACK;");
+      throw err;
+    }
+
+    if (mode === "demo") {
+      this.seedDemoData();
+    } else {
+      this.seedCleanAdmin();
+    }
+
+    const adminUser = this.getUserByEmail("admin@infradesk.dev")!;
+    return { mode, adminUser };
+  }
+
+  private seedIfEmpty(mode: "clean" | "demo"): void {
     const userCount = this.db.prepare("SELECT COUNT(*) as c FROM users").get() as { c: number };
     if (Number(userCount.c) > 0) return;
 
+    if (mode === "demo") {
+      this.seedDemoData();
+    } else {
+      this.seedCleanAdmin();
+    }
+  }
+
+  private seedCleanAdmin(): User {
+    const admin = this.createUser({
+      name: "Rafael Merlo",
+      email: "admin@infradesk.dev",
+      password: "Admin@2026",
+      role: "admin",
+      department: "Infraestrutura & SysAdmin",
+      jobTitle: "Administrador de Sistemas",
+      active: true,
+    });
+
+    this.recordAudit({
+      actorName: "Sistema InfraDesk",
+      actorEmail: "system@infradesk.dev",
+      actorRole: "system",
+      action: "SYSTEM_INITIALIZED",
+      entityType: "system",
+      entityId: "bootstrap",
+      summary:
+        "Banco de dados inicializado limpo para produção (sem ativos ou chamados fictícios).",
+      ipAddress: "127.0.0.1",
+    });
+
+    return admin;
+  }
+
+  private seedDemoData(): void {
     const now = new Date();
-    const nowIso = now.toISOString();
 
-    const adminId = randomUUID();
-    const techId = randomUUID();
-    const viewerId = randomUUID();
+    const admin = this.createUser({
+      name: "Rafael Merlo",
+      email: "admin@infradesk.dev",
+      password: "Admin@2026",
+      role: "admin",
+      department: "Infraestrutura & SysAdmin",
+      jobTitle: "Coordenador de Infraestrutura",
+    });
 
-    const insertUser = this.db.prepare(
-      `INSERT INTO users (id, name, email, password_hash, role, department, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    );
+    const tech = this.createUser({
+      name: "Lucas Ferreira",
+      email: "tech@infradesk.dev",
+      password: "Tech@2026",
+      role: "technician",
+      department: "Service Desk N2",
+      jobTitle: "Analista de Suporte N2",
+    });
 
-    insertUser.run(
-      adminId,
-      "Rafael Merlo",
-      "admin@infradesk.dev",
-      hashPassword("Admin@2026"),
-      "admin",
-      "Infraestrutura & SysAdmin",
-      nowIso
-    );
-    insertUser.run(
-      techId,
-      "Lucas Ferreira",
-      "tech@infradesk.dev",
-      hashPassword("Tech@2026"),
-      "technician",
-      "Service Desk N2",
-      nowIso
-    );
-    insertUser.run(
-      viewerId,
-      "Camila Martins",
-      "auditor@infradesk.dev",
-      hashPassword("Audit@2026"),
-      "viewer",
-      "Governança & Compliance",
-      nowIso
-    );
+    const requester = this.createUser({
+      name: "Mariana Costa",
+      email: "solicitante@infradesk.dev",
+      password: "User@2026",
+      role: "requester",
+      department: "Financeiro & Contábil",
+      jobTitle: "Analista Financeira",
+    });
+
+    this.createUser({
+      name: "Camila Martins",
+      email: "auditor@infradesk.dev",
+      password: "Audit@2026",
+      role: "viewer",
+      department: "Governança & Compliance",
+      jobTitle: "Auditora de TI",
+    });
 
     const seedEndpoints = [
       {
@@ -1259,7 +1699,6 @@ export class InfraDeskStore {
         department: ep.department,
       });
 
-      // Seed 12 historical telemetry points per machine
       for (let i = 11; i >= 1; i -= 1) {
         const ts = new Date(now.getTime() - i * 10 * 60 * 1000).toISOString();
         const jitter = ((i % 3) - 1) * 4.2;
@@ -1298,7 +1737,6 @@ export class InfraDeskStore {
       createdAssets.push(finalRes.asset);
     }
 
-    // Additional realistic ITSM tickets
     const t1 = this.createTicket({
       title: "Bloqueio recorrente de conta no Active Directory após troca de senha",
       description:
@@ -1308,7 +1746,7 @@ export class InfraDeskStore {
       assetId: createdAssets[2]?.id ?? null,
       requesterName: "Carlos Souza",
       requesterDepartment: "Atendimento & Benefícios",
-      assigneeId: techId,
+      assigneeId: tech.id,
       createdAtOverride: new Date(now.getTime() - 6.5 * 60 * 60 * 1000),
     });
     this.updateTicket(t1.id, { status: "in_progress" });
@@ -1321,6 +1759,20 @@ export class InfraDeskStore {
     });
 
     this.createTicket({
+      title: "Lentidão ao abrir planilhas de fechamento no Excel",
+      description:
+        "Ao carregar o relatório consolidado do mês, a estação apresenta travamento temporário.",
+      category: "software",
+      priority: "medium",
+      assetId: createdAssets[1]?.id ?? null,
+      requesterId: requester.id,
+      requesterName: requester.name,
+      requesterDepartment: requester.department,
+      assigneeId: tech.id,
+      createdAtOverride: new Date(now.getTime() - 2 * 60 * 60 * 1000),
+    });
+
+    this.createTicket({
       title: "Solicitação de liberação de grupo VPN SSL para auditoria externa",
       description:
         "Necessário adicionar perfil temporário no grupo SG_VPN_AUDITORIA com expiração automática em 7 dias no Active Directory.",
@@ -1329,7 +1781,7 @@ export class InfraDeskStore {
       assetId: createdAssets[0]?.id ?? null,
       requesterName: "Camila Martins",
       requesterDepartment: "Governança & Compliance",
-      assigneeId: adminId,
+      assigneeId: admin.id,
       createdAtOverride: new Date(now.getTime() - 3 * 60 * 60 * 1000),
     });
 
@@ -1342,7 +1794,7 @@ export class InfraDeskStore {
       assetId: createdAssets[4]?.id ?? null,
       requesterName: "Fernanda Lima",
       requesterDepartment: "Recursos Humanos",
-      assigneeId: techId,
+      assigneeId: tech.id,
       createdAtOverride: new Date(now.getTime() - 5 * 60 * 60 * 1000),
     });
     this.updateTicket(tResolved.id, { status: "resolved" });

@@ -4,12 +4,13 @@ import { buildApp } from "./app.ts";
 const PORT = Number(process.env.PORT || 3333);
 const HOST = process.env.HOST || "0.0.0.0";
 const DB_PATH = process.env.DB_PATH || resolve(process.cwd(), "data", "infradesk.db");
+const SEED_DEMO = process.env.SEED_DEMO === "true";
 
 async function main(): Promise<void> {
   const { app } = await buildApp({
     dbPath: DB_PATH,
     logger: true,
-    seed: true,
+    seed: SEED_DEMO ? true : "admin_only",
   });
 
   const shutdown = async (signal: string) => {

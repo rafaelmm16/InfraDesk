@@ -9,6 +9,8 @@
     "install:all": "npm --prefix backend install && npm --prefix agent install && npm --prefix frontend install",
     "dev:backend": "npm --prefix backend run dev",
     "dev:frontend": "npm --prefix frontend run dev",
+    "db:reset": "npm --prefix backend run db:reset",
+    "db:seed-demo": "npm --prefix backend run db:seed-demo",
     "agent:once": "npm --prefix agent run collect:once",
     "build": "npm --prefix backend run build && npm --prefix agent run build && npm --prefix frontend run build",
     "test": "npm --prefix backend test && npm --prefix agent test"

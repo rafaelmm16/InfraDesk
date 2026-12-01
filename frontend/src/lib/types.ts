@@ -1,4 +1,4 @@
-export type Role = "admin" | "technician" | "viewer";
+export type Role = "admin" | "technician" | "requester" | "viewer";
 
 export type AssetStatus = "online" | "idle" | "warning" | "offline" | "maintenance";
 
@@ -22,7 +22,19 @@ export interface User {
   email: string;
   role: Role;
   department: string;
+  jobTitle: string;
+  active: boolean;
+  lastLoginAt: string | null;
   createdAt: string;
+  updatedAt: string;
+}
+
+export interface QuickLoginAccount {
+  name: string;
+  email: string;
+  role: Role;
+  department: string;
+  defaultPassword: string;
 }
 
 export interface Asset {
@@ -76,6 +88,7 @@ export interface Ticket {
   status: TicketStatus;
   assetId: string | null;
   assetHostname?: string | null;
+  requesterId?: string | null;
   requesterName: string;
   requesterDepartment: string;
   assigneeId: string | null;
@@ -105,7 +118,7 @@ export interface AuditLog {
   actorEmail: string;
   actorRole: string;
   action: string;
-  entityType: "auth" | "asset" | "telemetry" | "ticket" | "ad_sync" | "system";
+  entityType: "auth" | "user" | "asset" | "telemetry" | "ticket" | "ad_sync" | "system";
   entityId: string;
   summary: string;
   ipAddress: string;

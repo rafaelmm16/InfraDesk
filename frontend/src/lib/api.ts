@@ -1,8 +1,9 @@
-import { DEMO_USERS, demoEngine } from "./demoEngine";
+import { DEMO_QUICK_ACCOUNTS, demoEngine } from "./demoEngine";
 import type {
   Asset,
   AuditLog,
   DashboardSummary,
+  QuickLoginAccount,
   Role,
   TelemetrySample,
   Ticket,
@@ -14,24 +15,49 @@ import type {
 } from "./types";
 
 const STATIC_DEMO_ENV = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
-
-const CREDENTIALS_BY_ROLE: Record<Role, { email: string; password: string }> = {
-  admin: { email: "admin@infradesk.dev", password: "Admin@2026" },
-  technician: { email: "tech@infradesk.dev", password: "Tech@2026" },
-  viewer: { email: "auditor@infradesk.dev", password: "Audit@2026" },
-};
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:3333").replace(/\/$/, "");
+const TOKEN_STORAGE_KEY = "infradesk_jwt_token";
 
 class InfraDeskClient {
   private demoMode = STATIC_DEMO_ENV;
+  private apiOnline = false;
+  private authenticated = false;
   private jwtToken: string | null = null;
-  private currentUser: User = DEMO_USERS[0];
+  private currentUser: User | null = null;
+
+  private readStoredToken(): string | null {
+    if (typeof window === "undefined") return null;
+    try {
+      return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  }
+
+  private writeStoredToken(token: string | null): void {
+    this.jwtToken = token;
+    if (typeof window === "undefined") return;
+    try {
+      if (token) {
+        window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+      } else {
+        window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   public isDemoMode(): boolean {
     return this.demoMode;
   }
 
-  public getCurrentUser(): User {
+  public isApiOnline(): boolean {
+    return this.apiOnline;
+  }
+
+  public getCurrentUser(): User | null {
+    if (!this.authenticated) return null;
     return this.demoMode ? demoEngine.getCurrentUser() : this.currentUser;
   }
 
@@ -51,11 +77,21 @@ class InfraDeskClient {
 
     if (!res.ok) {
       let msg = `Erro HTTP ${res.status}`;
+      let code = "";
       try {
-        const errJson = (await res.json()) as { message?: string };
+        const errJson = (await res.json()) as { error?: string; message?: string };
         if (errJson.message) msg = errJson.message;
+        if (errJson.error) code = errJson.error;
       } catch {
         // ignore parse failure
+      }
+      if (
+        path !== "/api/auth/login" &&
+        (res.status === 401 || code === "ACCOUNT_DISABLED")
+      ) {
+        this.authenticated = false;
+        this.writeStoredToken(null);
+        this.currentUser = null;
       }
       throw new Error(msg);
     }
@@ -64,56 +100,102 @@ class InfraDeskClient {
     return (await res.json()) as T;
   }
 
-  public async initializeSession(): Promise<{ demoMode: boolean; user: User }> {
+  public async initializeSession(): Promise<{
+    authenticated: boolean;
+    demoMode: boolean;
+    apiOnline: boolean;
+    user: User | null;
+  }> {
     if (STATIC_DEMO_ENV) {
       this.demoMode = true;
-      return { demoMode: true, user: demoEngine.getCurrentUser() };
+      this.apiOnline = false;
+      return { authenticated: false, demoMode: true, apiOnline: false, user: null };
     }
 
     try {
-      await fetch(`${API_BASE}/api/health`, { cache: "no-store" });
-      const creds = CREDENTIALS_BY_ROLE.admin;
-      const auth = await this.request<{ token: string; user: User }>("/api/auth/login", {
-        method: "POST",
-        body: JSON.stringify(creds),
-      });
-      this.jwtToken = auth.token;
-      this.currentUser = auth.user;
+      const healthRes = await fetch(`${API_BASE}/api/health`, { cache: "no-store" });
+      if (!healthRes.ok) throw new Error("API indisponível");
+      this.apiOnline = true;
       this.demoMode = false;
-      return { demoMode: false, user: auth.user };
     } catch {
+      this.apiOnline = false;
       this.demoMode = true;
-      return { demoMode: true, user: demoEngine.getCurrentUser() };
+      return { authenticated: false, demoMode: true, apiOnline: false, user: null };
+    }
+
+    const stored = this.readStoredToken();
+    if (!stored) {
+      return { authenticated: false, demoMode: false, apiOnline: true, user: null };
+    }
+
+    this.jwtToken = stored;
+    try {
+      const me = await this.request<{ user: User }>("/api/auth/me");
+      this.authenticated = true;
+      this.currentUser = me.user;
+      return { authenticated: true, demoMode: false, apiOnline: true, user: me.user };
+    } catch {
+      this.authenticated = false;
+      this.writeStoredToken(null);
+      this.currentUser = null;
+      return { authenticated: false, demoMode: false, apiOnline: true, user: null };
     }
   }
 
-  public async loginWithCredentials(email: string, password: string): Promise<User> {
-    if (this.demoMode) {
-      const matched = DEMO_USERS.find((u) => u.email.toLowerCase() === email.toLowerCase());
-      if (!matched) throw new Error("Conta de demonstração não encontrada.");
-      return demoEngine.switchRole(matched.role);
+  public async getQuickLoginAccounts(forDemoMode = false): Promise<QuickLoginAccount[]> {
+    if (forDemoMode || this.demoMode) {
+      return demoEngine.getQuickAccounts();
+    }
+    try {
+      const res = await this.request<{ accounts: QuickLoginAccount[] }>("/api/auth/quick-accounts");
+      return res.accounts;
+    } catch {
+      return DEMO_QUICK_ACCOUNTS.slice(0, 1);
+    }
+  }
+
+  public async loginWithCredentials(
+    email: string,
+    password: string,
+    options?: { forceDemo?: boolean }
+  ): Promise<{ user: User; demoMode: boolean }> {
+    if (options?.forceDemo || (!this.apiOnline && this.demoMode)) {
+      this.demoMode = true;
+      const user = demoEngine.login(email, password);
+      this.authenticated = true;
+      this.currentUser = user;
+      return { user, demoMode: true };
     }
 
+    this.demoMode = false;
     const auth = await this.request<{ token: string; user: User }>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
     });
-    this.jwtToken = auth.token;
+    this.authenticated = true;
+    this.writeStoredToken(auth.token);
     this.currentUser = auth.user;
-    return auth.user;
+    return { user: auth.user, demoMode: false };
   }
 
-  public async switchRoleQuick(role: Role): Promise<User> {
-    if (this.demoMode) {
-      return demoEngine.switchRole(role);
+  public logout(): void {
+    this.authenticated = false;
+    this.writeStoredToken(null);
+    this.currentUser = null;
+    if (this.apiOnline && !STATIC_DEMO_ENV) {
+      this.demoMode = false;
     }
-    const creds = CREDENTIALS_BY_ROLE[role];
-    return this.loginWithCredentials(creds.email, creds.password);
   }
 
-  public setForceDemoMode(force: boolean): User {
-    this.demoMode = force || STATIC_DEMO_ENV;
-    return this.getCurrentUser();
+  public async changeOwnPassword(currentPassword: string, newPassword: string): Promise<void> {
+    if (this.demoMode) {
+      demoEngine.changeOwnPassword(currentPassword, newPassword);
+      return;
+    }
+    await this.request("/api/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
   }
 
   public getWebSocketUrl(): string | null {
@@ -130,10 +212,95 @@ class InfraDeskClient {
     return this.request<DashboardSummary>("/api/dashboard/summary");
   }
 
-  public async listUsers(): Promise<User[]> {
+  public async listUsers(filters?: {
+    role?: string;
+    active?: string;
+    search?: string;
+  }): Promise<User[]> {
     if (this.demoMode) return demoEngine.listUsers();
-    const res = await this.request<{ users: User[] }>("/api/users");
+    const params = new URLSearchParams();
+    if (filters?.role && filters.role !== "all") params.set("role", filters.role);
+    if (filters?.active && filters.active !== "all") params.set("active", filters.active);
+    if (filters?.search) params.set("search", filters.search);
+    const qs = params.toString();
+    const res = await this.request<{ users: User[] }>(`/api/users${qs ? `?${qs}` : ""}`);
     return res.users;
+  }
+
+  public async createUser(input: {
+    name: string;
+    email: string;
+    password: string;
+    role: Role;
+    department: string;
+    jobTitle?: string;
+    active?: boolean;
+  }): Promise<User> {
+    if (this.demoMode) return demoEngine.createUser(input);
+    const res = await this.request<{ user: User }>("/api/users", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+    return res.user;
+  }
+
+  public async updateUser(
+    id: string,
+    patch: Partial<{
+      name: string;
+      email: string;
+      role: Role;
+      department: string;
+      jobTitle: string;
+      active: boolean;
+    }>
+  ): Promise<User> {
+    if (this.demoMode) return demoEngine.updateUser(id, patch);
+    const res = await this.request<{ user: User }>(`/api/users/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+    if (this.currentUser && this.currentUser.id === res.user.id) {
+      this.currentUser = res.user;
+    }
+    return res.user;
+  }
+
+  public async adminResetUserPassword(id: string, newPassword: string): Promise<User> {
+    if (this.demoMode) return demoEngine.adminResetPassword(id, newPassword);
+    const res = await this.request<{ ok: boolean; user: User }>(`/api/users/${id}/reset-password`, {
+      method: "POST",
+      body: JSON.stringify({ newPassword }),
+    });
+    return res.user;
+  }
+
+  public async deleteUser(id: string): Promise<void> {
+    if (this.demoMode) {
+      demoEngine.deleteUser(id);
+      return;
+    }
+    await this.request(`/api/users/${id}`, { method: "DELETE" });
+  }
+
+  public async resetDatabase(
+    mode: "clean" | "demo"
+  ): Promise<{ mode: "clean" | "demo"; user: User }> {
+    if (this.demoMode) {
+      const user = demoEngine.resetDatabase(mode);
+      this.currentUser = user;
+      return { mode, user };
+    }
+    const res = await this.request<{ mode: "clean" | "demo"; user: User; token: string }>(
+      "/api/admin/reset-database",
+      {
+        method: "POST",
+        body: JSON.stringify({ mode }),
+      }
+    );
+    this.writeStoredToken(res.token);
+    this.currentUser = res.user;
+    return { mode: res.mode, user: res.user };
   }
 
   public async listAssets(filters?: {

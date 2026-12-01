@@ -1,8 +1,42 @@
 import { z } from "zod";
 
+export const RoleEnum = z.enum(["admin", "technician", "requester", "viewer"]);
+
 export const LoginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(4),
+  email: z.string().trim().email("Informe um e-mail válido."),
+  password: z.string().min(4, "A senha deve ter pelo menos 4 caracteres."),
+});
+
+export const ChangePasswordSchema = z.object({
+  currentPassword: z.string().min(4, "Informe a senha atual."),
+  newPassword: z.string().min(6, "A nova senha deve ter pelo menos 6 caracteres.").max(128),
+});
+
+export const UserCreateSchema = z.object({
+  name: z.string().trim().min(2, "Nome muito curto.").max(100),
+  email: z.string().trim().email("Informe um e-mail válido.").max(140),
+  password: z.string().min(6, "A senha deve ter pelo menos 6 caracteres.").max(128),
+  role: RoleEnum,
+  department: z.string().trim().min(2, "Informe o setor.").max(80),
+  jobTitle: z.string().trim().max(80).default(""),
+  active: z.boolean().default(true),
+});
+
+export const UserUpdateSchema = z.object({
+  name: z.string().trim().min(2).max(100).optional(),
+  email: z.string().trim().email().max(140).optional(),
+  role: RoleEnum.optional(),
+  department: z.string().trim().min(2).max(80).optional(),
+  jobTitle: z.string().trim().max(80).optional(),
+  active: z.boolean().optional(),
+});
+
+export const AdminResetPasswordSchema = z.object({
+  newPassword: z.string().min(6, "A nova senha deve ter pelo menos 6 caracteres.").max(128),
+});
+
+export const DatabaseResetSchema = z.object({
+  mode: z.enum(["clean", "demo"]).default("clean"),
 });
 
 export const AssetCreateSchema = z.object({
@@ -83,8 +117,8 @@ export const TicketCreateSchema = z.object({
   ]),
   priority: z.enum(["critical", "high", "medium", "low"]),
   assetId: z.string().nullable().optional(),
-  requesterName: z.string().min(2).max(80),
-  requesterDepartment: z.string().min(2).max(80),
+  requesterName: z.string().min(2).max(80).optional(),
+  requesterDepartment: z.string().min(2).max(80).optional(),
   assigneeId: z.string().nullable().optional(),
 });
 

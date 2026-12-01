@@ -16,6 +16,7 @@ import type {
 interface CreateTicketModalProps {
   assets: Asset[];
   users: User[];
+  currentUser: User;
   preselectedAssetId?: string | null;
   onClose: () => void;
   onSubmit: (data: {
@@ -33,21 +34,33 @@ interface CreateTicketModalProps {
 export function CreateTicketModal({
   assets,
   users,
+  currentUser,
   preselectedAssetId,
   onClose,
   onSubmit,
 }: CreateTicketModalProps) {
+  const isRequester = currentUser.role === "requester";
+
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState<TicketCategory>("hardware");
   const [priority, setPriority] = useState<TicketPriority>("medium");
   const [assetId, setAssetId] = useState<string>(preselectedAssetId || "");
-  const [requesterName, setRequesterName] = useState("Mariana Costa");
-  const [requesterDepartment, setRequesterDepartment] = useState("Financeiro & Contábil");
+  const [requesterName, setRequesterName] = useState(currentUser.name);
+  const [requesterDepartment, setRequesterDepartment] = useState(currentUser.department);
   const [assigneeId, setAssigneeId] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
 
-  const techs = users.filter((u) => u.role === "admin" || u.role === "technician");
+  const techs = users.filter((u) => u.active && (u.role === "admin" || u.role === "technician"));
+
+  const handleSelectRegisteredRequester = (userId: string) => {
+    if (!userId) return;
+    const picked = users.find((u) => u.id === userId);
+    if (picked) {
+      setRequesterName(picked.name);
+      setRequesterDepartment(picked.department);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,9 +72,9 @@ export function CreateTicketModal({
         category,
         priority,
         assetId: assetId || null,
-        requesterName,
-        requesterDepartment,
-        assigneeId: assigneeId || null,
+        requesterName: isRequester ? currentUser.name : requesterName,
+        requesterDepartment: isRequester ? currentUser.department : requesterDepartment,
+        assigneeId: isRequester ? null : assigneeId || null,
       });
       onClose();
     } finally {
@@ -70,10 +83,13 @@ export function CreateTicketModal({
   };
 
   const inputCls =
-    "w-full rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ink-primary)] outline-none focus:border-[var(--ink-primary)]";
+    "w-full rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ink-primary)] outline-none focus:border-[var(--ink-primary)] disabled:bg-[var(--bg-subtle)] disabled:opacity-70";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      onClick={onClose}
+    >
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-xl"
@@ -96,7 +112,7 @@ export function CreateTicketModal({
               minLength={4}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ex: Conta bloqueada no AD após atualização de credencial"
+              placeholder="Ex: Conta bloqueada no AD ou lentidão na estação"
               className={inputCls}
             />
           </div>
@@ -132,12 +148,16 @@ export function CreateTicketModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className={isRequester ? "grid grid-cols-1" : "grid grid-cols-2 gap-3"}>
             <div>
               <label className="mb-1 block font-medium text-[var(--ink-secondary)]">
                 Equipamento (opcional)
               </label>
-              <select value={assetId} onChange={(e) => setAssetId(e.target.value)} className={inputCls}>
+              <select
+                value={assetId}
+                onChange={(e) => setAssetId(e.target.value)}
+                className={inputCls}
+              >
                 <option value="">Não vinculado</option>
                 {assets.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -147,29 +167,56 @@ export function CreateTicketModal({
               </select>
             </div>
 
+            {!isRequester && (
+              <div>
+                <label className="mb-1 block font-medium text-[var(--ink-secondary)]">
+                  Responsável
+                </label>
+                <select
+                  value={assigneeId}
+                  onChange={(e) => setAssigneeId(e.target.value)}
+                  className={inputCls}
+                >
+                  <option value="">Triagem N1</option>
+                  {techs.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          {!isRequester && users.length > 1 && (
             <div>
-              <label className="mb-1 block font-medium text-[var(--ink-secondary)]">Responsável</label>
+              <label className="mb-1 block font-medium text-[var(--ink-secondary)]">
+                Preencher solicitante a partir de usuário cadastrado (opcional)
+              </label>
               <select
-                value={assigneeId}
-                onChange={(e) => setAssigneeId(e.target.value)}
+                defaultValue=""
+                onChange={(e) => handleSelectRegisteredRequester(e.target.value)}
                 className={inputCls}
               >
-                <option value="">Triagem N1</option>
-                {techs.map((u) => (
+                <option value="">Selecionar colaborador cadastrado...</option>
+                {users.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.name}
+                    {u.name} — {u.department}
                   </option>
                 ))}
               </select>
             </div>
-          </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block font-medium text-[var(--ink-secondary)]">Solicitante *</label>
+              <label className="mb-1 block font-medium text-[var(--ink-secondary)]">
+                Solicitante *
+              </label>
               <input
                 required
-                value={requesterName}
+                disabled={isRequester}
+                value={isRequester ? currentUser.name : requesterName}
                 onChange={(e) => setRequesterName(e.target.value)}
                 className={inputCls}
               />
@@ -178,7 +225,8 @@ export function CreateTicketModal({
               <label className="mb-1 block font-medium text-[var(--ink-secondary)]">Setor *</label>
               <input
                 required
-                value={requesterDepartment}
+                disabled={isRequester}
+                value={isRequester ? currentUser.department : requesterDepartment}
                 onChange={(e) => setRequesterDepartment(e.target.value)}
                 className={inputCls}
               />
@@ -241,19 +289,21 @@ export function TicketDetailModal({
   onUpdateAssignee,
   onAddComment,
 }: TicketDetailModalProps) {
+  const canOperate = userRole === "admin" || userRole === "technician";
+  const canComment = canOperate || userRole === "requester";
+
   const [commentBody, setCommentBody] = useState("");
-  const [internalNote, setInternalNote] = useState(true);
+  const [internalNote, setInternalNote] = useState(canOperate);
   const [sending, setSending] = useState(false);
 
-  const canOperate = userRole === "admin" || userRole === "technician";
-  const techs = users.filter((u) => u.role === "admin" || u.role === "technician");
+  const techs = users.filter((u) => u.active && (u.role === "admin" || u.role === "technician"));
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!commentBody.trim()) return;
     setSending(true);
     try {
-      await onAddComment(commentBody.trim(), internalNote);
+      await onAddComment(commentBody.trim(), canOperate ? internalNote : false);
       setCommentBody("");
     } finally {
       setSending(false);
@@ -295,7 +345,7 @@ export function TicketDetailModal({
                 disabled={!canOperate}
                 value={ticket.status}
                 onChange={(e) => void onUpdateStatus(e.target.value as TicketStatus)}
-                className="w-full rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-1 text-xs disabled:opacity-50"
+                className="w-full rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-1 text-xs disabled:opacity-60"
               >
                 <option value="open">Aberto</option>
                 <option value="in_progress">Em atendimento</option>
@@ -306,19 +356,24 @@ export function TicketDetailModal({
             </div>
             <div>
               <label className="mb-1 block text-[11px] text-[var(--ink-muted)]">Responsável</label>
-              <select
-                disabled={!canOperate}
-                value={ticket.assigneeId || ""}
-                onChange={(e) => void onUpdateAssignee(e.target.value || null)}
-                className="w-full rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-1 text-xs disabled:opacity-50"
-              >
-                <option value="">Fila N1</option>
-                {techs.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
-                  </option>
-                ))}
-              </select>
+              {canOperate ? (
+                <select
+                  value={ticket.assigneeId || ""}
+                  onChange={(e) => void onUpdateAssignee(e.target.value || null)}
+                  className="w-full rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-1 text-xs"
+                >
+                  <option value="">Fila N1</option>
+                  {techs.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p className="mt-1.5 font-medium text-[var(--ink-primary)]">
+                  {ticket.assigneeName || "Fila de Triagem N1"}
+                </p>
+              )}
             </div>
             <div>
               <span className="text-[11px] text-[var(--ink-muted)]">Solicitante</span>
@@ -353,7 +408,7 @@ export function TicketDetailModal({
               Histórico de atendimento ({comments.length})
             </h3>
             {comments.length === 0 ? (
-              <p className="text-[var(--ink-muted)]">Sem anotações registradas.</p>
+              <p className="text-[var(--ink-muted)]">Sem mensagens registradas neste chamado.</p>
             ) : (
               <div className="space-y-2.5 border-l border-[var(--border-strong)] pl-3">
                 {comments.map((c) => (
@@ -381,7 +436,7 @@ export function TicketDetailModal({
           </div>
         </div>
 
-        {canOperate && (
+        {canComment && (
           <form
             onSubmit={handleSend}
             className="space-y-2 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 text-xs"
@@ -390,24 +445,34 @@ export function TicketDetailModal({
               rows={2}
               value={commentBody}
               onChange={(e) => setCommentBody(e.target.value)}
-              placeholder="Adicionar apontamento técnico..."
+              placeholder={
+                canOperate
+                  ? "Adicionar apontamento técnico ou resposta ao solicitante..."
+                  : "Enviar mensagem ou informação complementar para a equipe de TI..."
+              }
               className="w-full rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs outline-none focus:border-[var(--ink-primary)]"
             />
             <div className="flex items-center justify-between">
-              <label className="flex items-center gap-1.5 text-[11px] text-[var(--ink-secondary)]">
-                <input
-                  type="checkbox"
-                  checked={internalNote}
-                  onChange={(e) => setInternalNote(e.target.checked)}
-                />
-                Visível apenas para equipe técnica
-              </label>
+              {canOperate ? (
+                <label className="flex items-center gap-1.5 text-[11px] text-[var(--ink-secondary)]">
+                  <input
+                    type="checkbox"
+                    checked={internalNote}
+                    onChange={(e) => setInternalNote(e.target.checked)}
+                  />
+                  Visível apenas para equipe técnica
+                </label>
+              ) : (
+                <span className="text-[11px] text-[var(--ink-muted)]">
+                  Mensagem visível para o suporte de TI
+                </span>
+              )}
               <button
                 type="submit"
                 disabled={sending || !commentBody.trim()}
                 className="rounded bg-[var(--ink-primary)] px-3 py-1.5 text-xs font-medium text-[var(--bg-surface)] disabled:opacity-40"
               >
-                Registrar nota
+                {canOperate ? "Registrar nota" : "Enviar mensagem"}
               </button>
             </div>
           </form>

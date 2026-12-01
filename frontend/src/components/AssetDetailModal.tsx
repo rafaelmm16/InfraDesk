@@ -141,12 +141,17 @@ export function AssetDetailModal({
               Processos com maior consumo
             </h3>
             <div className="flex flex-wrap gap-1.5">
-              {asset.topProcesses.map((proc) => (
+              {Array.from(
+                asset.topProcesses.reduce((acc, proc) => {
+                  acc.set(proc, (acc.get(proc) ?? 0) + 1);
+                  return acc;
+                }, new Map<string, number>())
+              ).map(([proc, count], idx) => (
                 <span
-                  key={proc}
+                  key={`${proc}-${idx}`}
                   className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-[family-name:var(--font-mono)] text-[11.5px] text-[var(--ink-primary)]"
                 >
-                  {proc}
+                  {count > 1 ? `${proc} (×${count})` : proc}
                 </span>
               ))}
             </div>

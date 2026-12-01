@@ -8,6 +8,8 @@
     "dev": "node --watch src/server.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
+    "db:reset": "node src/reset-db.ts",
+    "db:seed-demo": "node src/reset-db.ts --demo",
     "test": "node --test test/*.test.ts"
   },
   "dependencies": {

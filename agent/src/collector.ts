@@ -134,7 +134,7 @@ public static class IdleTimer {
 }
 "@
 $idleMin = [IdleTimer]::GetIdleMinutes()
-$procs = Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 4 -ExpandProperty ProcessName
+$procs = Get-Process | Group-Object ProcessName | ForEach-Object { [PSCustomObject]@{ Name = $_.Name; Mem = ($_.Group | Measure-Object WorkingSet64 -Sum).Sum } } | Sort-Object Mem -Descending | Select-Object -First 4 -ExpandProperty Name
 @{ diskTotalGb = $diskGb; diskPercent = $diskPct; idleMinutes = $idleMin; topProcesses = @($procs) } | ConvertTo-Json -Compress
 `;
   try {
@@ -194,11 +194,14 @@ async function collectPosixExtras(): Promise<{
       ["-eo", "comm=", "--sort=-%mem"],
       { timeout: 2500 }
     );
-    const procs = stdout
-      .split(/\r?\n/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .slice(0, 4);
+    const procs = Array.from(
+      new Set(
+        stdout
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+      )
+    ).slice(0, 4);
     if (procs.length > 0) topProcesses = procs;
   } catch {
     // Fallback defaults kept

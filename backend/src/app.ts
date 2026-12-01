@@ -3,23 +3,29 @@ import websocket from "@fastify/websocket";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import type { WebSocket } from "ws";
 import { ZodError } from "zod";
-import { InfraDeskStore } from "./db.ts";
+import { DomainRuleError, InfraDeskStore, type SeedMode } from "./db.ts";
 import {
+  AdminResetPasswordSchema,
   AdSyncBatchSchema,
   AssetCreateSchema,
   AssetUpdateSchema,
+  ChangePasswordSchema,
+  DatabaseResetSchema,
   LoginSchema,
   TelemetryIngestSchema,
   TicketCommentCreateSchema,
   TicketCreateSchema,
   TicketUpdateSchema,
+  UserCreateSchema,
+  UserUpdateSchema,
 } from "./schemas.ts";
 import { signJwt, verifyJwt, type JwtClaims } from "./security.ts";
-import type { Role, WsEvent } from "./types.ts";
+import type { Role, User, WsEvent } from "./types.ts";
 
 declare module "fastify" {
   interface FastifyRequest {
     authUser?: JwtClaims;
+    currentUserRecord?: User;
   }
 }
 
@@ -27,7 +33,7 @@ export interface AppConfig {
   dbPath?: string;
   jwtSecret?: string;
   agentApiKey?: string;
-  seed?: boolean;
+  seed?: SeedMode;
   logger?: boolean;
 }
 
@@ -71,8 +77,14 @@ export async function buildApp(config: AppConfig = {}): Promise<{
     if (error instanceof ZodError) {
       return reply.status(400).send({
         error: "VALIDATION_ERROR",
-        message: "Dados inválidos na requisição.",
+        message: error.issues[0]?.message || "Dados inválidos na requisição.",
         issues: error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+      });
+    }
+    if (error instanceof DomainRuleError) {
+      return reply.status(error.statusCode).send({
+        error: error.code,
+        message: error.message,
       });
     }
     const statusCode =
@@ -99,7 +111,30 @@ export async function buildApp(config: AppConfig = {}): Promise<{
       });
       return;
     }
-    request.authUser = claims;
+
+    const dbUser = store.getUserById(claims.sub);
+    if (!dbUser) {
+      reply.status(401).send({
+        error: "UNAUTHORIZED",
+        message: "Sessão inválida: conta de usuário não encontrada.",
+      });
+      return;
+    }
+    if (!dbUser.active) {
+      reply.status(403).send({
+        error: "ACCOUNT_DISABLED",
+        message: "Sua conta foi desativada pelo administrador.",
+      });
+      return;
+    }
+
+    request.currentUserRecord = dbUser;
+    request.authUser = {
+      ...claims,
+      email: dbUser.email,
+      name: dbUser.name,
+      role: dbUser.role,
+    };
   }
 
   function requireRoles(allowed: Role[]) {
@@ -130,9 +165,18 @@ export async function buildApp(config: AppConfig = {}): Promise<{
     }
 
     const claims = extractBearerClaims(request);
-    if (claims && (claims.role === "admin" || claims.role === "technician")) {
-      request.authUser = claims;
-      return;
+    if (claims) {
+      const dbUser = store.getUserById(claims.sub);
+      if (dbUser && dbUser.active && (dbUser.role === "admin" || dbUser.role === "technician")) {
+        request.currentUserRecord = dbUser;
+        request.authUser = {
+          ...claims,
+          email: dbUser.email,
+          name: dbUser.name,
+          role: dbUser.role,
+        };
+        return;
+      }
     }
 
     reply.status(401).send({
@@ -180,17 +224,30 @@ export async function buildApp(config: AppConfig = {}): Promise<{
     });
   });
 
-  // Authentication & RBAC Session
+  // Authentication & Session Management
+  app.get("/api/auth/quick-accounts", async () => ({
+    accounts: store.listQuickLoginAccounts(),
+  }));
+
   app.post("/api/auth/login", async (request, reply) => {
     const body = LoginSchema.parse(request.body);
-    const user = store.authenticateUser(body.email, body.password);
-    if (!user) {
+    const result = store.authenticateUserResult(body.email, body.password);
+
+    if (result.status === "disabled") {
+      return reply.status(403).send({
+        error: "ACCOUNT_DISABLED",
+        message: "Esta conta de usuário está desativada. Contate o administrador.",
+      });
+    }
+
+    if (result.status === "invalid") {
       return reply.status(401).send({
         error: "INVALID_CREDENTIALS",
         message: "E-mail ou senha inválidos.",
       });
     }
 
+    const { user } = result;
     const token = signJwt(
       { sub: user.id, email: user.email, name: user.name, role: user.role },
       jwtSecret
@@ -210,21 +267,222 @@ export async function buildApp(config: AppConfig = {}): Promise<{
     return { token, user };
   });
 
-  app.get("/api/auth/me", { preHandler: [requireAuth] }, async (request, reply) => {
-    const user = store.getUserById(request.authUser!.sub);
-    if (!user) {
-      return reply.status(404).send({ error: "NOT_FOUND", message: "Usuário não encontrado." });
-    }
-    return { user };
-  });
-
-  app.get("/api/users", { preHandler: [requireAuth] }, async () => ({
-    users: store.listUsers(),
+  app.get("/api/auth/me", { preHandler: [requireAuth] }, async (request) => ({
+    user: request.currentUserRecord!,
   }));
 
+  app.post("/api/auth/change-password", { preHandler: [requireAuth] }, async (request) => {
+    const body = ChangePasswordSchema.parse(request.body);
+    const actor = request.currentUserRecord!;
+    store.changeUserPassword(actor.id, body.currentPassword, body.newPassword);
+
+    store.recordAudit({
+      actorName: actor.name,
+      actorEmail: actor.email,
+      actorRole: actor.role,
+      action: "USER_PASSWORD_CHANGED",
+      entityType: "auth",
+      entityId: actor.id,
+      summary: "Usuário alterou a própria senha de acesso.",
+      ipAddress: request.ip,
+    });
+
+    return { ok: true, message: "Senha atualizada com sucesso." };
+  });
+
+  // Users & RBAC Administration
+  app.get("/api/users", { preHandler: [requireAuth] }, async (request) => {
+    const actor = request.currentUserRecord!;
+    if (actor.role === "requester") {
+      return { users: [actor] };
+    }
+    const query = request.query as { role?: string; active?: string; search?: string };
+    return { users: store.listUsers(query) };
+  });
+
+  app.post(
+    "/api/users",
+    { preHandler: [requireRoles(["admin"])] },
+    async (request, reply) => {
+      const input = UserCreateSchema.parse(request.body);
+      const created = store.createUser(input);
+      const actor = request.authUser!;
+
+      store.recordAudit({
+        actorName: actor.name,
+        actorEmail: actor.email,
+        actorRole: actor.role,
+        action: "USER_CREATED",
+        entityType: "user",
+        entityId: created.id,
+        summary: `Usuário ${created.name} (${created.email}) criado com perfil ${created.role}.`,
+        ipAddress: request.ip,
+      });
+
+      broadcast({
+        type: "user.updated",
+        timestamp: new Date().toISOString(),
+        payload: { userId: created.id },
+      });
+
+      return reply.status(201).send({ user: created });
+    }
+  );
+
+  app.patch(
+    "/api/users/:id",
+    { preHandler: [requireRoles(["admin"])] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const patch = UserUpdateSchema.parse(request.body);
+      const actor = request.authUser!;
+      const before = store.getUserById(id);
+      if (!before) {
+        return reply.status(404).send({ error: "NOT_FOUND", message: "Usuário não encontrado." });
+      }
+
+      const updated = store.updateUser(id, patch, actor.sub);
+      if (!updated) {
+        return reply.status(404).send({ error: "NOT_FOUND", message: "Usuário não encontrado." });
+      }
+
+      let action = "USER_UPDATED";
+      let summary = `Cadastro de ${updated.name} atualizado (perfil: ${updated.role}, setor: ${updated.department}).`;
+      if (before.active !== updated.active) {
+        action = updated.active ? "USER_ACTIVATED" : "USER_DEACTIVATED";
+        summary = updated.active
+          ? `Conta de ${updated.name} (${updated.email}) reativada.`
+          : `Conta de ${updated.name} (${updated.email}) desativada.`;
+      }
+
+      store.recordAudit({
+        actorName: actor.name,
+        actorEmail: actor.email,
+        actorRole: actor.role,
+        action,
+        entityType: "user",
+        entityId: updated.id,
+        summary,
+        ipAddress: request.ip,
+      });
+
+      broadcast({
+        type: "user.updated",
+        timestamp: new Date().toISOString(),
+        payload: { userId: updated.id },
+      });
+
+      return { user: updated };
+    }
+  );
+
+  app.post(
+    "/api/users/:id/reset-password",
+    { preHandler: [requireRoles(["admin"])] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const body = AdminResetPasswordSchema.parse(request.body);
+      const updated = store.adminResetUserPassword(id, body.newPassword);
+      if (!updated) {
+        return reply.status(404).send({ error: "NOT_FOUND", message: "Usuário não encontrado." });
+      }
+
+      const actor = request.authUser!;
+      store.recordAudit({
+        actorName: actor.name,
+        actorEmail: actor.email,
+        actorRole: actor.role,
+        action: "USER_PASSWORD_RESET",
+        entityType: "user",
+        entityId: updated.id,
+        summary: `Senha de acesso redefinida pelo administrador para ${updated.name} (${updated.email}).`,
+        ipAddress: request.ip,
+      });
+
+      return { ok: true, user: updated };
+    }
+  );
+
+  app.delete(
+    "/api/users/:id",
+    { preHandler: [requireRoles(["admin"])] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const actor = request.authUser!;
+      const removed = store.deleteUser(id, actor.sub);
+      if (!removed) {
+        return reply.status(404).send({ error: "NOT_FOUND", message: "Usuário não encontrado." });
+      }
+
+      store.recordAudit({
+        actorName: actor.name,
+        actorEmail: actor.email,
+        actorRole: actor.role,
+        action: "USER_DELETED",
+        entityType: "user",
+        entityId: id,
+        summary: `Usuário ${removed.name} (${removed.email}) removido do sistema.`,
+        ipAddress: request.ip,
+      });
+
+      broadcast({
+        type: "user.updated",
+        timestamp: new Date().toISOString(),
+        payload: { userId: id },
+      });
+
+      return reply.status(204).send();
+    }
+  );
+
+  // Database Reset Endpoint (Admin Only)
+  app.post(
+    "/api/admin/reset-database",
+    { preHandler: [requireRoles(["admin"])] },
+    async (request) => {
+      const body = DatabaseResetSchema.parse(request.body ?? {});
+      const actor = request.authUser!;
+      const { mode, adminUser } = store.resetDatabase(body.mode);
+
+      store.recordAudit({
+        actorName: actor.name,
+        actorEmail: actor.email,
+        actorRole: actor.role,
+        action: "DATABASE_RESET",
+        entityType: "system",
+        entityId: mode,
+        summary:
+          mode === "clean"
+            ? "Banco de dados resetado (dados de teste removidos; mantida apenas conta Admin padrão)."
+            : "Banco de dados resetado e repopulado com conjunto de demonstração.",
+        ipAddress: request.ip,
+      });
+
+      const token = signJwt(
+        {
+          sub: adminUser.id,
+          email: adminUser.email,
+          name: adminUser.name,
+          role: adminUser.role,
+        },
+        jwtSecret
+      );
+
+      broadcast({
+        type: "asset.synced",
+        timestamp: new Date().toISOString(),
+        payload: { reset: true, mode },
+      });
+
+      return { mode, user: adminUser, token };
+    }
+  );
+
   // Executive & Operational Dashboard Summary
-  app.get("/api/dashboard/summary", { preHandler: [requireAuth] }, async () =>
-    store.getDashboardSummary()
+  app.get(
+    "/api/dashboard/summary",
+    { preHandler: [requireRoles(["admin", "technician", "viewer"])] },
+    async () => store.getDashboardSummary()
   );
 
   // CMDB Assets & Active Directory Sync
@@ -233,16 +491,20 @@ export async function buildApp(config: AppConfig = {}): Promise<{
     return { assets: store.listAssets(query) };
   });
 
-  app.get("/api/assets/:id", { preHandler: [requireAuth] }, async (request, reply) => {
-    const { id } = request.params as { id: string };
-    const asset = store.getAssetById(id);
-    if (!asset) {
-      return reply.status(404).send({ error: "NOT_FOUND", message: "Ativo não encontrado." });
+  app.get(
+    "/api/assets/:id",
+    { preHandler: [requireRoles(["admin", "technician", "viewer"])] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const asset = store.getAssetById(id);
+      if (!asset) {
+        return reply.status(404).send({ error: "NOT_FOUND", message: "Ativo não encontrado." });
+      }
+      const telemetry = store.listAssetTelemetry(id, 24);
+      const tickets = store.listTickets({ assetId: id });
+      return { asset, telemetry, tickets };
     }
-    const telemetry = store.listAssetTelemetry(id, 24);
-    const tickets = store.listTickets({ assetId: id });
-    return { asset, telemetry, tickets };
-  });
+  );
 
   app.post(
     "/api/assets",
@@ -326,31 +588,27 @@ export async function buildApp(config: AppConfig = {}): Promise<{
     }
   );
 
-  app.post(
-    "/api/assets/sync-ad",
-    { preHandler: [requireAgentOrTech] },
-    async (request) => {
-      const batch = AdSyncBatchSchema.parse(request.body);
-      const result = store.syncActiveDirectoryBatch(batch);
-      const actor = request.authUser!;
-      store.recordAudit({
-        actorName: actor.name,
-        actorEmail: actor.email,
-        actorRole: actor.role,
-        action: "AD_OU_SYNC",
-        entityType: "ad_sync",
-        entityId: batch.domain,
-        summary: `Sincronização Active Directory (${batch.domain}): ${result.created} criados, ${result.updated} atualizados.`,
-        ipAddress: request.ip,
-      });
-      broadcast({
-        type: "asset.synced",
-        timestamp: new Date().toISOString(),
-        payload: { created: result.created, updated: result.updated },
-      });
-      return result;
-    }
-  );
+  app.post("/api/assets/sync-ad", { preHandler: [requireAgentOrTech] }, async (request) => {
+    const batch = AdSyncBatchSchema.parse(request.body);
+    const result = store.syncActiveDirectoryBatch(batch);
+    const actor = request.authUser!;
+    store.recordAudit({
+      actorName: actor.name,
+      actorEmail: actor.email,
+      actorRole: actor.role,
+      action: "AD_OU_SYNC",
+      entityType: "ad_sync",
+      entityId: batch.domain,
+      summary: `Sincronização Active Directory (${batch.domain}): ${result.created} criados, ${result.updated} atualizados.`,
+      ipAddress: request.ip,
+    });
+    broadcast({
+      type: "asset.synced",
+      timestamp: new Date().toISOString(),
+      payload: { created: result.created, updated: result.updated },
+    });
+    return result;
+  });
 
   // Endpoint Telemetry Ingestion (Idlewatch v2 Engine)
   app.post(
@@ -390,32 +648,77 @@ export async function buildApp(config: AppConfig = {}): Promise<{
 
   // ITSM Service Desk & SLA Engine
   app.get("/api/tickets", { preHandler: [requireAuth] }, async (request) => {
+    const actor = request.currentUserRecord!;
     const query = request.query as {
       status?: string;
       priority?: string;
       assetId?: string;
       search?: string;
     };
-    return { tickets: store.listTickets(query) };
+
+    const tickets = store.listTickets({
+      ...query,
+      ...(actor.role === "requester"
+        ? { requesterOnly: { userId: actor.id, userName: actor.name } }
+        : {}),
+    });
+    return { tickets };
   });
 
   app.get("/api/tickets/:id", { preHandler: [requireAuth] }, async (request, reply) => {
     const { id } = request.params as { id: string };
+    const actor = request.currentUserRecord!;
     const ticket = store.getTicketById(id);
     if (!ticket) {
       return reply.status(404).send({ error: "NOT_FOUND", message: "Chamado não encontrado." });
     }
-    const comments = store.listTicketComments(id);
+
+    if (
+      actor.role === "requester" &&
+      !store.canRequesterAccessTicket(ticket, { id: actor.id, name: actor.name })
+    ) {
+      return reply.status(403).send({
+        error: "FORBIDDEN",
+        message: "Você só pode visualizar chamados abertos pela sua conta.",
+      });
+    }
+
+    const includeInternal = actor.role !== "requester";
+    const comments = store.listTicketComments(id, includeInternal);
     return { ticket, comments };
   });
 
   app.post(
     "/api/tickets",
-    { preHandler: [requireRoles(["admin", "technician"])] },
+    { preHandler: [requireRoles(["admin", "technician", "requester"])] },
     async (request, reply) => {
       const input = TicketCreateSchema.parse(request.body);
-      const ticket = store.createTicket(input);
-      const actor = request.authUser!;
+      const actor = request.currentUserRecord!;
+
+      const isRequester = actor.role === "requester";
+      const requesterName = isRequester
+        ? actor.name
+        : input.requesterName?.trim() || actor.name;
+      const requesterDepartment = isRequester
+        ? actor.department
+        : input.requesterDepartment?.trim() || actor.department;
+      const requesterId =
+        isRequester || requesterName.toLowerCase() === actor.name.toLowerCase()
+          ? actor.id
+          : null;
+
+      const ticket = store.createTicket({
+        title: input.title,
+        description: input.description,
+        category: isRequester && input.category === "telemetry_alert" ? "hardware" : input.category,
+        priority: input.priority,
+        assetId: input.assetId ?? null,
+        requesterId,
+        requesterName,
+        requesterDepartment,
+        assigneeId: isRequester ? null : input.assigneeId ?? null,
+      });
+
       store.recordAudit({
         actorName: actor.name,
         actorEmail: actor.email,
@@ -467,32 +770,47 @@ export async function buildApp(config: AppConfig = {}): Promise<{
 
   app.post(
     "/api/tickets/:id/comments",
-    { preHandler: [requireRoles(["admin", "technician"])] },
+    { preHandler: [requireRoles(["admin", "technician", "requester"])] },
     async (request, reply) => {
       const { id } = request.params as { id: string };
+      const actor = request.currentUserRecord!;
       const existing = store.getTicketById(id);
       if (!existing) {
         return reply.status(404).send({ error: "NOT_FOUND", message: "Chamado não encontrado." });
       }
+
+      if (
+        actor.role === "requester" &&
+        !store.canRequesterAccessTicket(existing, { id: actor.id, name: actor.name })
+      ) {
+        return reply.status(403).send({
+          error: "FORBIDDEN",
+          message: "Você só pode comentar nos seus próprios chamados.",
+        });
+      }
+
       const body = TicketCommentCreateSchema.parse(request.body);
-      const actor = request.authUser!;
       const comment = store.addTicketComment({
         ticketId: id,
         authorName: actor.name,
         authorRole: actor.role,
         body: body.body,
-        internal: body.internal,
+        internal: actor.role === "requester" ? false : body.internal,
       });
       return reply.status(201).send({ comment });
     }
   );
 
   // Governance & Audit Trail
-  app.get("/api/audit-logs", { preHandler: [requireAuth] }, async (request) => {
-    const query = request.query as { limit?: string };
-    const limit = Math.min(200, Math.max(10, Number(query.limit) || 60));
-    return { logs: store.listAuditLogs(limit) };
-  });
+  app.get(
+    "/api/audit-logs",
+    { preHandler: [requireRoles(["admin", "technician", "viewer"])] },
+    async (request) => {
+      const query = request.query as { limit?: string };
+      const limit = Math.min(200, Math.max(10, Number(query.limit) || 60));
+      return { logs: store.listAuditLogs(limit) };
+    }
+  );
 
   return { app, store };
 }

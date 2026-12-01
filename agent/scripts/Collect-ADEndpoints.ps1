@@ -73,7 +73,7 @@ foreach ($comp in $adComputers) {
             $diskTotalGb = [math]::Round($disk.Size / 1GB, 0)
             $diskUsedPct = [math]::Round((($disk.Size - $disk.FreeSpace) / $disk.Size) * 100, 1)
             $uptimeHours = [math]::Round(((Get-Date) - $os.LastBootUpTime).TotalHours, 1)
-            $procs = Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 4 -ExpandProperty ProcessName
+            $procs = Get-Process | Group-Object ProcessName | ForEach-Object { [PSCustomObject]@{ Name = $_.Name; Mem = ($_.Group | Measure-Object WorkingSet64 -Sum).Sum } } | Sort-Object Mem -Descending | Select-Object -First 4 -ExpandProperty Name
 
             return @{
                 cpuModel     = $cpuName
