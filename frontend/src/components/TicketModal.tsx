@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { X } from "lucide-react";
+import { TicketCheck, X } from "lucide-react";
 import type {
   Asset,
   Role,
@@ -83,19 +83,24 @@ export function CreateTicketModal({
   };
 
   const inputCls =
-    "w-full rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ink-primary)] outline-none focus:border-[var(--ink-primary)] disabled:bg-[var(--bg-subtle)] disabled:opacity-70";
+    "w-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5 text-xs text-[var(--ink-primary)] outline-none focus:border-[var(--accent-primary)] disabled:opacity-65";
+  const labelCls =
+    "mb-1 block font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-secondary)]";
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[1px]"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-xl"
+        className="w-full max-w-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-3.5">
-          <h2 className="text-sm font-semibold text-[var(--ink-primary)]">Abrir chamado</h2>
+        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-5 py-3.5">
+          <div className="flex items-center gap-2 font-[family-name:var(--font-mono)] text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
+            <TicketCheck className="h-4 w-4 text-[var(--accent-primary)]" />
+            <span>ITSM_DISPATCH // ABRIR NOVO CHAMADO</span>
+          </div>
           <button
             onClick={onClose}
             className="p-1 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -106,53 +111,51 @@ export function CreateTicketModal({
 
         <form onSubmit={handleSubmit} className="space-y-3.5 p-5 text-xs">
           <div>
-            <label className="mb-1 block font-medium text-[var(--ink-secondary)]">Assunto *</label>
+            <label className={labelCls}>Assunto / Incidente *</label>
             <input
               required
               minLength={4}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ex: Conta bloqueada no AD ou lentidão na estação"
+              placeholder="Ex: Falha de autenticação Kerberos ou saturação de disco"
               className={inputCls}
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block font-medium text-[var(--ink-secondary)]">Categoria</label>
+              <label className={labelCls}>Categoria</label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as TicketCategory)}
                 className={inputCls}
               >
-                <option value="hardware">Hardware / Estação</option>
-                <option value="software">Software / Aplicativos</option>
-                <option value="network">Rede / Link</option>
-                <option value="access_ad">Active Directory / Permissão</option>
-                <option value="security">Segurança</option>
+                <option value="hardware">Hardware / Endpoint</option>
+                <option value="software">Software / Aplicações</option>
+                <option value="network">Rede / Conectividade</option>
+                <option value="access_ad">Active Directory / IAM</option>
+                <option value="security">Segurança / SecOps</option>
               </select>
             </div>
 
             <div>
-              <label className="mb-1 block font-medium text-[var(--ink-secondary)]">Prioridade</label>
+              <label className={labelCls}>Severidade / SLA</label>
               <select
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as TicketPriority)}
                 className={inputCls}
               >
-                <option value="critical">Crítica — SLA 2h</option>
-                <option value="high">Alta — SLA 8h</option>
-                <option value="medium">Média — SLA 24h</option>
-                <option value="low">Baixa — SLA 48h</option>
+                <option value="critical">P1 · Crítica (SLA 2h)</option>
+                <option value="high">P2 · Alta (SLA 8h)</option>
+                <option value="medium">P3 · Média (SLA 24h)</option>
+                <option value="low">P4 · Baixa (SLA 48h)</option>
               </select>
             </div>
           </div>
 
           <div className={isRequester ? "grid grid-cols-1" : "grid grid-cols-2 gap-3"}>
             <div>
-              <label className="mb-1 block font-medium text-[var(--ink-secondary)]">
-                Equipamento (opcional)
-              </label>
+              <label className={labelCls}>Node / Equipamento (opcional)</label>
               <select
                 value={assetId}
                 onChange={(e) => setAssetId(e.target.value)}
@@ -169,15 +172,13 @@ export function CreateTicketModal({
 
             {!isRequester && (
               <div>
-                <label className="mb-1 block font-medium text-[var(--ink-secondary)]">
-                  Responsável
-                </label>
+                <label className={labelCls}>Analista Responsável</label>
                 <select
                   value={assigneeId}
                   onChange={(e) => setAssigneeId(e.target.value)}
                   className={inputCls}
                 >
-                  <option value="">Triagem N1</option>
+                  <option value="">QUEUE_N1 (Triagem)</option>
                   {techs.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.name}
@@ -190,15 +191,13 @@ export function CreateTicketModal({
 
           {!isRequester && users.length > 1 && (
             <div>
-              <label className="mb-1 block font-medium text-[var(--ink-secondary)]">
-                Preencher solicitante a partir de usuário cadastrado (opcional)
-              </label>
+              <label className={labelCls}>Importar solicitante do diretório IAM (opcional)</label>
               <select
                 defaultValue=""
                 onChange={(e) => handleSelectRegisteredRequester(e.target.value)}
                 className={inputCls}
               >
-                <option value="">Selecionar colaborador cadastrado...</option>
+                <option value="">Selecionar usuário cadastrado...</option>
                 {users.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name} — {u.department}
@@ -210,9 +209,7 @@ export function CreateTicketModal({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block font-medium text-[var(--ink-secondary)]">
-                Solicitante *
-              </label>
+              <label className={labelCls}>Solicitante *</label>
               <input
                 required
                 disabled={isRequester}
@@ -222,7 +219,7 @@ export function CreateTicketModal({
               />
             </div>
             <div>
-              <label className="mb-1 block font-medium text-[var(--ink-secondary)]">Setor *</label>
+              <label className={labelCls}>Setor *</label>
               <input
                 required
                 disabled={isRequester}
@@ -234,32 +231,32 @@ export function CreateTicketModal({
           </div>
 
           <div>
-            <label className="mb-1 block font-medium text-[var(--ink-secondary)]">Descrição *</label>
+            <label className={labelCls}>Diagnóstico / Evidências *</label>
             <textarea
               required
               minLength={8}
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Descreva o problema observado, código de erro ou horário..."
+              placeholder="Informe sintomas, mensagens de log, IP ou horário da ocorrência..."
               className={inputCls}
             />
           </div>
 
-          <div className="flex justify-end gap-2 border-t border-[var(--border-hairline)] pt-3.5">
+          <div className="flex justify-end gap-2 border-t border-[var(--border-hairline)] pt-3.5 font-[family-name:var(--font-mono)]">
             <button
               type="button"
               onClick={onClose}
-              className="rounded border border-[var(--border-strong)] px-3.5 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+              className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-1.5 text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
             >
-              Cancelar
+              CANCELAR
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="rounded bg-[var(--ink-primary)] px-3.5 py-1.5 text-xs font-medium text-[var(--bg-surface)] hover:opacity-90 disabled:opacity-50"
+              className="bg-[var(--accent-primary)] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-[var(--accent-hover)] disabled:opacity-50"
             >
-              {submitting ? "Salvando..." : "Registrar chamado"}
+              {submitting ? "REGISTRANDO..." : "REGISTRAR CHAMADO"}
             </button>
           </div>
         </form>
@@ -311,18 +308,21 @@ export function TicketDetailModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/35" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-[1px]"
+      onClick={onClose}
+    >
       <aside
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-xl flex-col border-l border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-xl"
+        className="flex h-full w-full max-w-xl flex-col border-l border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl"
       >
-        <div className="flex items-start justify-between border-b border-[var(--border-hairline)] px-5 py-4">
+        <div className="flex items-start justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-5 py-4">
           <div className="pr-4">
-            <div className="flex items-center gap-2 font-[family-name:var(--font-mono)] text-xs text-[var(--ink-muted)]">
-              <span>{ticket.code}</span>
+            <div className="flex items-center gap-2 font-[family-name:var(--font-mono)] text-xs">
+              <span className="font-bold text-[var(--accent-primary)]">{ticket.code}</span>
               {ticket.autoGenerated && (
-                <span className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px]">
-                  gerado por telemetria
+                <span className="border border-red-500/40 bg-red-500/10 px-1.5 py-0.5 text-[10px] text-red-500">
+                  AUTO_TELEMETRY_ALERT
                 </span>
               )}
             </div>
@@ -330,7 +330,7 @@ export function TicketDetailModal({
           </div>
           <button
             onClick={onClose}
-            className="p-1 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+            className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -340,29 +340,33 @@ export function TicketDetailModal({
           {/* Properties */}
           <div className="grid grid-cols-2 gap-3 border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3">
             <div>
-              <label className="mb-1 block text-[11px] text-[var(--ink-muted)]">Estágio</label>
+              <label className="mb-1 block font-[family-name:var(--font-mono)] text-[10px] uppercase text-[var(--ink-muted)]">
+                STAGE
+              </label>
               <select
                 disabled={!canOperate}
                 value={ticket.status}
                 onChange={(e) => void onUpdateStatus(e.target.value as TicketStatus)}
-                className="w-full rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-1 text-xs disabled:opacity-60"
+                className="w-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 font-[family-name:var(--font-mono)] text-xs outline-none focus:border-[var(--accent-primary)] disabled:opacity-60"
               >
-                <option value="open">Aberto</option>
-                <option value="in_progress">Em atendimento</option>
-                <option value="waiting_user">Aguardando retorno</option>
-                <option value="resolved">Resolvido</option>
-                <option value="closed">Encerrado</option>
+                <option value="open">OPEN (Aberto)</option>
+                <option value="in_progress">IN_PROGRESS (Em atendimento)</option>
+                <option value="waiting_user">WAITING (Aguardando)</option>
+                <option value="resolved">RESOLVED (Resolvido)</option>
+                <option value="closed">CLOSED (Encerrado)</option>
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] text-[var(--ink-muted)]">Responsável</label>
+              <label className="mb-1 block font-[family-name:var(--font-mono)] text-[10px] uppercase text-[var(--ink-muted)]">
+                OWNER
+              </label>
               {canOperate ? (
                 <select
                   value={ticket.assigneeId || ""}
                   onChange={(e) => void onUpdateAssignee(e.target.value || null)}
-                  className="w-full rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-1 text-xs"
+                  className="w-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-xs outline-none focus:border-[var(--accent-primary)]"
                 >
-                  <option value="">Fila N1</option>
+                  <option value="">QUEUE_N1</option>
                   {techs.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.name}
@@ -376,13 +380,17 @@ export function TicketDetailModal({
               )}
             </div>
             <div>
-              <span className="text-[11px] text-[var(--ink-muted)]">Solicitante</span>
+              <span className="font-[family-name:var(--font-mono)] text-[10px] uppercase text-[var(--ink-muted)]">
+                REQUESTER
+              </span>
               <p className="mt-0.5 font-medium">
                 {ticket.requesterName} · {ticket.requesterDepartment}
               </p>
             </div>
             <div>
-              <span className="text-[11px] text-[var(--ink-muted)]">Prazo limite (SLA)</span>
+              <span className="font-[family-name:var(--font-mono)] text-[10px] uppercase text-[var(--ink-muted)]">
+                SLA_DEADLINE
+              </span>
               <p className="tabular mt-0.5 font-[family-name:var(--font-mono)]">
                 {new Date(ticket.slaDueAt).toLocaleString("pt-BR", {
                   dateStyle: "short",
@@ -394,41 +402,47 @@ export function TicketDetailModal({
 
           {/* Description */}
           <div>
-            <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-              Relato / Evidência
+            <h3 className="mb-1.5 font-[family-name:var(--font-mono)] text-[10.5px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              PAYLOAD // RELATO &amp; EVIDÊNCIA TÉCNICA
             </h3>
-            <p className="whitespace-pre-line border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 leading-relaxed text-[var(--ink-secondary)]">
+            <p className="whitespace-pre-line border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/50 p-3 font-[family-name:var(--font-mono)] text-[11.5px] leading-relaxed text-[var(--ink-secondary)]">
               {ticket.description}
             </p>
           </div>
 
           {/* Comments */}
           <div>
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-              Histórico de atendimento ({comments.length})
+            <h3 className="mb-2 font-[family-name:var(--font-mono)] text-[10.5px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              WORKLOG // HISTÓRICO DE ATENDIMENTO ({comments.length})
             </h3>
             {comments.length === 0 ? (
-              <p className="text-[var(--ink-muted)]">Sem mensagens registradas neste chamado.</p>
+              <p className="font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-muted)]">
+                Sem apontamentos registrados neste protocolo.
+              </p>
             ) : (
-              <div className="space-y-2.5 border-l border-[var(--border-strong)] pl-3">
+              <div className="space-y-3 border-l-2 border-[var(--border-hairline)] pl-3.5">
                 {comments.map((c) => (
-                  <div key={c.id}>
-                    <div className="flex items-center justify-between text-[11px] text-[var(--ink-muted)]">
+                  <div key={c.id} className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 p-2.5">
+                    <div className="flex items-center justify-between font-[family-name:var(--font-mono)] text-[10.5px] text-[var(--ink-muted)]">
                       <span>
-                        <strong className="font-medium text-[var(--ink-primary)]">
+                        <strong className="font-semibold text-[var(--ink-primary)]">
                           {c.authorName}
                         </strong>{" "}
-                        · {c.authorRole}
-                        {c.internal ? " · nota interna" : ""}
+                        [{c.authorRole}]
+                        {c.internal && (
+                          <span className="ml-1.5 border border-amber-500/40 bg-amber-500/10 px-1 text-[9.5px] text-amber-500">
+                            INTERNAL_NOTE
+                          </span>
+                        )}
                       </span>
-                      <span className="font-[family-name:var(--font-mono)]">
+                      <span>
                         {new Date(c.createdAt).toLocaleTimeString("pt-BR", {
                           hour: "2-digit",
                           minute: "2-digit",
                         })}
                       </span>
                     </div>
-                    <p className="mt-1 text-[var(--ink-secondary)]">{c.body}</p>
+                    <p className="mt-1.5 text-[var(--ink-secondary)]">{c.body}</p>
                   </div>
                 ))}
               </div>
@@ -439,7 +453,7 @@ export function TicketDetailModal({
         {canComment && (
           <form
             onSubmit={handleSend}
-            className="space-y-2 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 text-xs"
+            className="space-y-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 text-xs"
           >
             <textarea
               rows={2}
@@ -447,32 +461,32 @@ export function TicketDetailModal({
               onChange={(e) => setCommentBody(e.target.value)}
               placeholder={
                 canOperate
-                  ? "Adicionar apontamento técnico ou resposta ao solicitante..."
+                  ? "Registrar worklog técnico, comando executado ou retorno ao solicitante..."
                   : "Enviar mensagem ou informação complementar para a equipe de TI..."
               }
-              className="w-full rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs outline-none focus:border-[var(--ink-primary)]"
+              className="w-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs outline-none focus:border-[var(--accent-primary)]"
             />
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between font-[family-name:var(--font-mono)]">
               {canOperate ? (
-                <label className="flex items-center gap-1.5 text-[11px] text-[var(--ink-secondary)]">
+                <label className="flex items-center gap-1.5 text-[10.5px] text-[var(--ink-secondary)]">
                   <input
                     type="checkbox"
                     checked={internalNote}
                     onChange={(e) => setInternalNote(e.target.checked)}
                   />
-                  Visível apenas para equipe técnica
+                  NOTA INTERNA (OCULTA DO SOLICITANTE)
                 </label>
               ) : (
-                <span className="text-[11px] text-[var(--ink-muted)]">
-                  Mensagem visível para o suporte de TI
+                <span className="text-[10.5px] text-[var(--ink-muted)]">
+                  CANAL DIRETO COM NOC / SERVICE DESK
                 </span>
               )}
               <button
                 type="submit"
                 disabled={sending || !commentBody.trim()}
-                className="rounded bg-[var(--ink-primary)] px-3 py-1.5 text-xs font-medium text-[var(--bg-surface)] disabled:opacity-40"
+                className="bg-[var(--accent-primary)] px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-[var(--accent-hover)] disabled:opacity-40"
               >
-                {canOperate ? "Registrar nota" : "Enviar mensagem"}
+                {canOperate ? "COMMIT LOG" : "ENVIAR"}
               </button>
             </div>
           </form>

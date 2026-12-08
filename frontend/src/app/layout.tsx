@@ -26,8 +26,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR" className={`${plexSans.variable} ${plexMono.variable}`}>
-      <body className="min-h-screen font-[family-name:var(--font-sans)] text-[13.5px] leading-normal antialiased">
+    <html lang="pt-BR" className={`dark ${plexSans.variable} ${plexMono.variable}`}>
+      <body className="min-h-screen font-[family-name:var(--font-sans)] text-[13px] leading-normal antialiased">
         {children}
       </body>
     </html>
