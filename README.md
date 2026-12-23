@@ -4,6 +4,10 @@ Plataforma full-stack em TypeScript para **inventário de computadores integrado
 
 O console web conta com **autenticação real via JWT** conectada à API REST + WebSocket (`Fastify` + `SQLite`) e suporte opcional a sandbox local para demonstração estática no **GitHub Pages**.
 
+[![Painel NOC do InfraDesk](./docs/preview.png)](https://rafaelmm16.github.io/InfraDesk/)
+
+> Demonstração ao vivo disponível em **[rafaelmm16.github.io/InfraDesk](https://rafaelmm16.github.io/InfraDesk/)**.
+
 ---
 
 ## Arquitetura
