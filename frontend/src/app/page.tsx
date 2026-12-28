@@ -6,6 +6,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Check,
+  ChevronDown,
   ChevronRight,
   Copy,
   Database,
@@ -425,6 +426,7 @@ export default function InfraDeskConsolePage() {
   const [darkTheme, setDarkTheme] = useState(false);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [selectedOuFocus, setSelectedOuFocus] = useState<string>("all");
   const [clockText, setClockText] = useState("");
 
@@ -603,6 +605,7 @@ export default function InfraDeskConsolePage() {
   };
 
   const handleLogout = () => {
+    setUserMenuOpen(false);
     apiClient.logout();
     setCurrentUser(null);
     setSelectedAssetBundle(null);
@@ -1088,7 +1091,7 @@ export default function InfraDeskConsolePage() {
       </div>
 
       {/* Bottom Utilities */}
-      <div className="space-y-1 border-t border-(--border-subtle) px-2.5 pt-3">
+      <div className="space-y-1 border-t border-(--border-subtle) px-2.5 pt-3 pb-14">
         <button
           type="button"
           onClick={() => setChangeOwnPasswordOpen(true)}
@@ -1202,17 +1205,71 @@ export default function InfraDeskConsolePage() {
               <span>Novo chamado</span>
             </button>
 
-            {/* User Avatar Pill */}
-            <div
-              title={`${currentUser.name} · ${currentUser.email}`}
-              className="flex h-8 items-center gap-2 rounded-full border border-(--border-hairline) bg-(--bg-surface) py-0.5 pr-2.5 pl-1"
-            >
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#171717] text-[10px] font-semibold text-white dark:bg-white dark:text-[#171717]">
-                {initials(currentUser.name)}
-              </span>
-              <span className="hidden max-w-27.5 truncate text-xs font-medium text-(--ink-primary) md:inline">
-                {currentUser.name.split(" ")[0]}
-              </span>
+            {/* User Avatar Menu */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setUserMenuOpen((o) => !o)}
+                title={`${currentUser.name} · ${currentUser.email}`}
+                className="flex h-8 items-center gap-2 rounded-full border border-(--border-hairline) bg-(--bg-surface) py-0.5 pr-2.5 pl-1 transition hover:border-(--border-strong)"
+              >
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#171717] text-[10px] font-semibold text-white dark:bg-white dark:text-[#171717]">
+                  {initials(currentUser.name)}
+                </span>
+                <span className="hidden max-w-27.5 truncate text-xs font-medium text-(--ink-primary) md:inline">
+                  {currentUser.name.split(" ")[0]}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 text-(--ink-muted)" />
+              </button>
+
+              {userMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setUserMenuOpen(false)}
+                  />
+                  <div className="takar-mini-card absolute right-0 z-50 mt-2 w-60 overflow-hidden p-1.5 text-xs">
+                    <div className="border-b border-(--border-subtle) px-2.5 py-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-semibold text-(--ink-primary)">
+                          {currentUser.name}
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium ${ROLE_META[currentUser.role].cls}`}
+                        >
+                          {ROLE_META[currentUser.role].label}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 truncate text-[11px] text-(--ink-muted)">
+                        {currentUser.email}
+                      </div>
+                    </div>
+
+                    <div className="mt-1 space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          setChangeOwnPasswordOpen(true);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-(--ink-secondary) transition hover:bg-(--bg-subtle) hover:text-(--ink-primary)"
+                      >
+                        <KeyRound className="h-3.5 w-3.5" />
+                        <span>Alterar senha</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-red-600 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/15"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        <span>Sair da conta</span>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>

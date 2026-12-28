@@ -88,14 +88,14 @@ export function CreateTicketModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/35 p-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="takar-card w-full max-w-lg overflow-hidden"
+        className="takar-card flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden"
       >
-        <div className="flex items-center justify-between border-b border-(--border-hairline) px-5 py-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-(--border-hairline) px-5 py-4">
           <div className="flex items-center gap-2 text-sm font-semibold tracking-[-0.01em] text-(--ink-primary)">
             <TicketCheck className="h-4 w-4 text-(--ink-secondary)" />
             <span>Novo chamado</span>
@@ -108,7 +108,7 @@ export function CreateTicketModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3.5 p-5 text-xs">
+        <form onSubmit={handleSubmit} className="space-y-3.5 overflow-y-auto p-5 text-xs">
           <div>
             <label className={labelCls}>Assunto / Incidente *</label>
             <input

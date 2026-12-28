@@ -99,7 +99,7 @@ export function UserFormModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/35 p-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
@@ -294,7 +294,7 @@ export function AdminResetPasswordModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/35 p-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
@@ -408,7 +408,7 @@ export function ChangePasswordModal({ onClose, onSubmit }: ChangePasswordModalPr
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/35 p-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
@@ -515,7 +515,7 @@ export function DatabaseResetModal({ onClose, onConfirm }: DatabaseResetModalPro
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/35 p-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
