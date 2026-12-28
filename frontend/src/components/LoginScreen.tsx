@@ -10,28 +10,28 @@ import {
   Moon,
   Server,
   ShieldCheck,
+  Sparkles,
   Sun,
-  Terminal,
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import type { QuickLoginAccount, Role, User } from "@/lib/types";
 
-const ROLE_SHORT_LABEL: Record<Role, { tag: string; color: string }> = {
+const ROLE_SHORT_LABEL: Record<Role, { label: string; color: string }> = {
   admin: {
-    tag: "ROOT / ADMIN",
-    color: "border-sky-500/40 bg-sky-500/10 text-sky-600 dark:text-sky-400",
+    label: "Admin",
+    color: "bg-[#171717] text-white dark:bg-white dark:text-[#171717]",
   },
   technician: {
-    tag: "NOC / TECH N2",
-    color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+    label: "Técnico N2",
+    color: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400",
   },
   requester: {
-    tag: "REQUESTER",
-    color: "border-slate-500/40 bg-slate-500/10 text-[var(--ink-secondary)]",
+    label: "Solicitante",
+    color: "bg-(--bg-subtle) text-(--ink-secondary)",
   },
   viewer: {
-    tag: "AUDIT / RO",
-    color: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+    label: "Auditoria",
+    color: "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400",
   },
 };
 
@@ -101,45 +101,41 @@ export function LoginScreen({
   const isLiveApi = apiOnline && !useDemoSandbox;
 
   const inputCls =
-    "w-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-[var(--ink-primary)] outline-none transition focus:border-[var(--accent-primary)]";
+    "w-full rounded-lg border border-(--border-hairline) bg-(--bg-subtle) px-3 py-2 text-xs text-(--ink-primary) outline-none transition focus:border-(--ink-primary) focus:bg-(--bg-surface)";
 
   return (
-    <div className="infra-grid-bg flex min-h-screen flex-col justify-between bg-[var(--bg-canvas)]">
-      {/* Top Infrastructure Status Bar */}
-      <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-[1400px] items-center justify-between px-5 py-2.5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-6 w-6 items-center justify-center border border-sky-500/40 bg-sky-500/15 font-[family-name:var(--font-mono)] text-[11px] font-bold text-sky-500">
-              ID
+    <div className="takar-canvas-bg flex min-h-screen flex-col justify-between">
+      {/* Top Bar */}
+      <header className="border-b border-(--border-hairline) bg-(--bg-surface)">
+        <div className="mx-auto flex h-14 max-w-350 items-center justify-between px-5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#171717] text-white dark:bg-white dark:text-[#171717]">
+              <Sparkles className="h-3.5 w-3.5" />
             </div>
-            <div className="flex items-center gap-2 font-[family-name:var(--font-mono)] text-xs">
-              <span className="font-semibold tracking-wider text-[var(--ink-primary)]">
-                INFRADESK
-              </span>
-              <span className="text-[var(--ink-muted)]">//</span>
-              <span className="text-[var(--ink-secondary)]">NOC &amp; AD CONTROL PLANE</span>
-            </div>
+            <span className="text-[15px] font-semibold tracking-[-0.02em] text-(--ink-primary)">
+              InfraDesk
+            </span>
+            <span className="mx-1 h-4 w-px bg-(--border-hairline)" />
+            <span className="rounded-md bg-(--bg-subtle) px-2 py-0.5 text-[11px] font-medium text-(--ink-secondary)">
+              corp.infradesk.local
+            </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <div className="inline-flex items-center gap-2 border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1 font-[family-name:var(--font-mono)] text-[11px]">
+          <div className="flex items-center gap-2">
+            <div className="inline-flex items-center gap-2 rounded-lg border border-(--border-hairline) bg-(--bg-surface) px-2.5 py-1.5 text-[11.5px] text-(--ink-secondary)">
               <span
                 className={`h-2 w-2 rounded-full ${
-                  isLiveApi
-                    ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.7)]"
-                    : "bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.6)]"
+                  isLiveApi ? "bg-emerald-500" : "bg-amber-500"
                 }`}
               />
-              <span className="text-[var(--ink-secondary)]">
-                {isLiveApi ? "API_LINK: ONLINE" : "MODE: LOCAL_SANDBOX"}
-              </span>
+              <span>{isLiveApi ? "Live · API online" : "Sandbox local"}</span>
             </div>
 
             <button
               type="button"
               onClick={onToggleTheme}
-              title="Alternar tema escuro/claro"
-              className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1.5 text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+              title="Alternar tema claro/escuro"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-(--border-hairline) bg-(--bg-surface) text-(--ink-secondary) transition hover:border-(--border-strong) hover:text-(--ink-primary)"
             >
               {darkTheme ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </button>
@@ -147,87 +143,99 @@ export function LoginScreen({
         </div>
       </header>
 
-      {/* Main Split Control-Plane Gate */}
+      {/* Main Split Card */}
       <main className="mx-auto flex w-full max-w-4xl flex-1 items-center justify-center px-4 py-10">
-        <div className="grid w-full overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl lg:grid-cols-12">
-          {/* Left Technical Telemetry / System Architecture Panel */}
-          <div className="flex flex-col justify-between border-b border-slate-800 bg-[#070b12] p-7 text-slate-200 lg:col-span-5 lg:border-r lg:border-b-0">
+        <div className="takar-card grid w-full overflow-hidden lg:grid-cols-12">
+          {/* Left Inverted Charcoal Brand Anchor */}
+          <div className="flex flex-col justify-between bg-[#171717] p-7 text-neutral-200 lg:col-span-5">
             <div>
-              <div className="inline-flex items-center gap-2 border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 font-[family-name:var(--font-mono)] text-[10.5px] font-medium text-sky-400">
-                <Terminal className="h-3 w-3" />
-                <span>SYS_CONSOLE :: v2.1.0</span>
+              <div className="inline-flex items-center gap-2 rounded-md bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white">
+                <Sparkles className="h-3 w-3" />
+                <span>InfraDesk v2.1</span>
+                <span className="rounded bg-white px-1 py-0.2 text-[9.5px] font-semibold text-[#171717]">
+                  Pro
+                </span>
               </div>
 
-              <h2 className="mt-5 text-lg font-semibold tracking-tight text-white">
-                Infraestrutura, CMDB Active Directory &amp; Telemetria
+              <h2 className="mt-5 text-xl font-semibold tracking-[-0.02em] text-white">
+                Monitoramento de infraestrutura &amp; Active Directory
               </h2>
-              <p className="mt-2 text-xs leading-relaxed text-slate-400">
-                Console centralizado para monitoramento de estações e servidores, correlação
-                automática de incidentes e governança de acessos.
+              <p className="mt-2.5 text-xs leading-relaxed text-neutral-400">
+                Telemetria em tempo real de estações e servidores, inventário CMDB por unidade
+                organizacional e gestão de chamados com controle de SLA.
               </p>
 
-              <div className="mt-6 space-y-2.5 border-t border-slate-800/90 pt-5 font-[family-name:var(--font-mono)] text-[11px]">
+              <div className="mt-6 space-y-2.5 border-t border-white/10 pt-5 text-[11.5px]">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-500">DOMAIN_FOREST</span>
-                  <span className="text-slate-200">corp.infradesk.local</span>
+                  <span className="text-neutral-400">Domínio AD</span>
+                  <span className="font-mono text-neutral-100">
+                    corp.infradesk.local
+                  </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-500">AUTH_PROTOCOL</span>
-                  <span className="text-sky-400">JWT HS256 + SCRYPT</span>
+                  <span className="text-neutral-400">Autenticação</span>
+                  <span className="text-neutral-100">JWT HS256 · RBAC</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-500">TELEMETRY_BUS</span>
-                  <span className="text-slate-200">REST + WSS STREAM</span>
+                  <span className="text-neutral-400">Telemetria</span>
+                  <span className="text-emerald-400">REST + WebSocket</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-500">OBSERVABILITY</span>
-                  <span className="text-emerald-400">OPENMETRICS /metrics</span>
+                  <span className="text-neutral-400">Métricas</span>
+                  <span className="font-mono text-neutral-200">
+                    /metrics
+                  </span>
                 </div>
               </div>
             </div>
 
-            <div className="mt-8 grid grid-cols-2 gap-2 border-t border-slate-800/90 pt-4 font-[family-name:var(--font-mono)] text-[10.5px] text-slate-400">
+            <div className="mt-8 grid grid-cols-2 gap-2 border-t border-white/10 pt-4 text-[11px] text-neutral-300">
               <div className="flex items-center gap-1.5">
-                <Server className="h-3.5 w-3.5 text-sky-400" />
-                <span>AD / WinRM Sync</span>
+                <Server className="h-3.5 w-3.5 text-[#60a5fa]" />
+                <span>Sync AD / WinRM</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <Activity className="h-3.5 w-3.5 text-emerald-400" />
-                <span>SLA Auto-Alert</span>
+                <span>Alertas de SLA</span>
               </div>
             </div>
           </div>
 
-          {/* Right IAM Authentication Form */}
-          <div className="flex flex-col justify-between lg:col-span-7">
+          {/* Right Sign-In Form */}
+          <div className="flex flex-col justify-between bg-(--bg-surface) lg:col-span-7">
             <div>
-              <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-6 py-4">
+              <div className="flex items-center justify-between border-b border-(--border-subtle) px-6 py-4">
                 <div>
-                  <div className="flex items-center gap-1.5 font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-muted)]">
-                    <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                    <span>IAM :: Autenticação de Operador</span>
+                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-(--ink-muted)">
+                    <ShieldCheck className="h-3.5 w-3.5 text-(--ink-primary)" />
+                    <span>Acesso autenticado</span>
                   </div>
-                  <h1 className="mt-1 text-sm font-semibold text-[var(--ink-primary)]">
-                    Iniciar sessão autenticada
+                  <h1 className="mt-0.5 text-[15px] font-semibold tracking-[-0.01em] text-(--ink-primary)">
+                    Entrar na plataforma
                   </h1>
                 </div>
-                <span className="font-[family-name:var(--font-mono)] text-[10.5px] text-[var(--ink-muted)]">
-                  PORT 3333
+                <span className="rounded-md bg-(--bg-subtle) px-2 py-0.5 font-mono text-[10.5px] text-(--ink-muted)">
+                  :3333
                 </span>
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4 px-6 py-5 text-xs">
                 {error && (
-                  <div className="border-l-2 border-red-500 bg-red-500/10 px-3 py-2 font-[family-name:var(--font-mono)] text-[11.5px] text-red-600 dark:text-red-400">
-                    [AUTH_ERR] {error}
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400">
+                    {error}
                   </div>
                 )}
 
                 <div>
-                  <label className="mb-1.5 block font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-wider text-[var(--ink-secondary)]">
-                    E-mail Corporativo
+                  <label
+                    htmlFor="login-email"
+                    className="mb-1.5 block text-[11.5px] font-medium text-(--ink-secondary)"
+                  >
+                    E-mail corporativo
                   </label>
                   <input
+                    id="login-email"
+                    name="email"
                     type="email"
                     required
                     autoFocus
@@ -240,11 +248,16 @@ export function LoginScreen({
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-wider text-[var(--ink-secondary)]">
-                    Chave / Senha de Acesso
+                  <label
+                    htmlFor="login-password"
+                    className="mb-1.5 block text-[11.5px] font-medium text-(--ink-secondary)"
+                  >
+                    Senha
                   </label>
                   <div className="relative">
                     <input
+                      id="login-password"
+                      name="password"
                       type={showPassword ? "text" : "password"}
                       required
                       minLength={4}
@@ -258,7 +271,7 @@ export function LoginScreen({
                       type="button"
                       tabIndex={-1}
                       onClick={() => setShowPassword((s) => !s)}
-                      className="absolute top-2 right-2.5 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                      className="absolute top-2 right-2.5 text-(--ink-muted) hover:text-(--ink-primary)"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -268,66 +281,66 @@ export function LoginScreen({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full bg-[var(--accent-primary)] py-2.5 font-[family-name:var(--font-mono)] text-xs font-semibold uppercase tracking-wider text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                  className="w-full rounded-lg bg-[#171717] py-2.5 text-xs font-medium text-white transition hover:bg-[#2d2d2d] disabled:opacity-50 dark:bg-white dark:text-[#171717] dark:hover:bg-neutral-200"
                 >
-                  {submitting ? "VALIDANDO TOKEN JWT..." : "AUTENTICAR SESSÃO →"}
+                  {submitting ? "Validando sessão..." : "Entrar"}
                 </button>
               </form>
             </div>
 
-            {/* Optional Quick-Access / Test Accounts Vault */}
-            <div className="border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-6 py-3.5 text-xs">
+            {/* Quick Access Accounts */}
+            <div className="border-t border-(--border-subtle) bg-(--bg-subtle)/70 px-6 py-3.5 text-xs">
               <button
                 type="button"
                 onClick={() => setQuickOpen((o) => !o)}
-                className="flex w-full items-center justify-between text-left font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-wider text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                className="flex w-full items-center justify-between text-left text-[11.5px] font-medium text-(--ink-secondary) hover:text-(--ink-primary)"
               >
-                <span>DEV_VAULT :: Credenciais rápidas de teste</span>
+                <span>Contas rápidas de demonstração</span>
                 {quickOpen ? (
-                  <ChevronUp className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                  <ChevronUp className="h-3.5 w-3.5 text-(--ink-muted)" />
                 ) : (
-                  <ChevronDown className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                  <ChevronDown className="h-3.5 w-3.5 text-(--ink-muted)" />
                 )}
               </button>
 
               {quickOpen && (
                 <div className="mt-3 space-y-2.5">
                   {apiOnline && (
-                    <div className="flex items-center justify-between border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-[family-name:var(--font-mono)] text-[11px]">
-                      <span className="text-[var(--ink-muted)]">DATA_SOURCE:</span>
-                      <div className="inline-flex gap-1">
+                    <div className="flex items-center justify-between rounded-lg border border-(--border-hairline) bg-(--bg-surface) px-2.5 py-1.5 text-[11px]">
+                      <span className="text-(--ink-muted)">Origem dos dados</span>
+                      <div className="inline-flex rounded-md bg-(--bg-subtle) p-0.5">
                         <button
                           type="button"
                           onClick={() => setUseDemoSandbox(false)}
-                          className={`px-2 py-0.5 font-medium ${
+                          className={`rounded px-2 py-0.5 font-medium transition ${
                             !useDemoSandbox
-                              ? "bg-[var(--accent-primary)] text-white"
-                              : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                              ? "bg-[#171717] text-white dark:bg-white dark:text-[#171717]"
+                              : "text-(--ink-secondary) hover:text-(--ink-primary)"
                           }`}
                         >
-                          SQLITE_API
+                          API SQLite
                         </button>
                         <button
                           type="button"
                           onClick={() => setUseDemoSandbox(true)}
-                          className={`px-2 py-0.5 font-medium ${
+                          className={`rounded px-2 py-0.5 font-medium transition ${
                             useDemoSandbox
-                              ? "bg-[var(--accent-primary)] text-white"
-                              : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                              ? "bg-[#171717] text-white dark:bg-white dark:text-[#171717]"
+                              : "text-(--ink-secondary) hover:text-(--ink-primary)"
                           }`}
                         >
-                          SANDBOX_MEM
+                          Sandbox
                         </button>
                       </div>
                     </div>
                   )}
 
                   {quickAccounts.length === 0 ? (
-                    <p className="font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-muted)]">
-                      Nenhuma credencial padrão ativa neste banco. Utilize suas credenciais acima.
+                    <p className="text-[11px] text-(--ink-muted)">
+                      Nenhuma conta de demonstração ativa. Utilize suas credenciais acima.
                     </p>
                   ) : (
-                    <div className="divide-y divide-[var(--border-hairline)] border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+                    <div className="divide-y divide-(--border-subtle) overflow-hidden rounded-xl border border-(--border-hairline) bg-(--bg-surface)">
                       {quickAccounts.map((acc) => {
                         const meta = ROLE_SHORT_LABEL[acc.role];
                         return (
@@ -336,20 +349,20 @@ export function LoginScreen({
                             type="button"
                             disabled={submitting}
                             onClick={() => void handleQuickAccountClick(acc)}
-                            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition hover:bg-[var(--bg-subtle)] disabled:opacity-50"
+                            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition hover:bg-(--bg-subtle) disabled:opacity-50"
                           >
                             <div className="min-w-0">
-                              <div className="truncate font-medium text-[var(--ink-primary)]">
+                              <div className="truncate text-xs font-medium text-(--ink-primary)">
                                 {acc.name}
                               </div>
-                              <div className="truncate font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-muted)]">
+                              <div className="truncate text-[11px] text-(--ink-muted)">
                                 {acc.email}
                               </div>
                             </div>
                             <span
-                              className={`shrink-0 border px-2 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-medium ${meta.color}`}
+                              className={`shrink-0 rounded-md px-2 py-0.5 text-[10.5px] font-medium ${meta.color}`}
                             >
-                              {meta.tag}
+                              {meta.label}
                             </span>
                           </button>
                         );
@@ -363,8 +376,8 @@ export function LoginScreen({
         </div>
       </main>
 
-      <footer className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)]/80 py-2.5 text-center font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-muted)]">
-        INFRADESK ITSM &amp; ACTIVE DIRECTORY CMDB // RBAC ENFORCED // TLS &amp; JWT SESSION
+      <footer className="border-t border-(--border-hairline) bg-(--bg-surface) py-3 text-center text-[11px] text-(--ink-muted)">
+        InfraDesk · Monitoramento de Infraestrutura, CMDB Active Directory &amp; Service Desk
       </footer>
     </div>
   );

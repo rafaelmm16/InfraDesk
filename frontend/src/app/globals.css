@@ -3,35 +3,49 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg-canvas: #eef2f6;
+  --bg-canvas: #f4f5f7;
   --bg-surface: #ffffff;
-  --bg-subtle: #f8fafc;
-  --bg-sidebar: #0f172a;
-  --border-hairline: #cbd5e1;
-  --border-strong: #94a3b8;
-  --ink-primary: #0f172a;
-  --ink-secondary: #334155;
-  --ink-muted: #64748b;
-  --accent-primary: #0284c7;
-  --accent-hover: #0369a1;
-  --accent-soft: rgba(2, 132, 199, 0.1);
-  --grid-line: rgba(15, 23, 42, 0.045);
+  --bg-subtle: #f6f7f9;
+  --bg-sidebar: #ffffff;
+  --bg-inverted: #171717;
+  --ink-inverted: #ffffff;
+  --border-hairline: #e6e8ec;
+  --border-subtle: #f0f1f4;
+  --border-strong: #d1d5db;
+  --ink-primary: #171717;
+  --ink-secondary: #606162;
+  --ink-muted: #8b909a;
+  --accent-primary: #171717;
+  --accent-hover: #2d2d2d;
+  --accent-blue: #4e82b4;
+  --accent-soft: #f3f4f6;
+  --anomaly-border: #f4b8b4;
+  --anomaly-bg: #fff9f9;
+  --grid-line: rgba(15, 23, 42, 0.035);
+  --card-shadow: 0 2px 12px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.03);
 }
 
 .dark {
-  --bg-canvas: #090d16;
-  --bg-surface: #0f1623;
-  --bg-subtle: #141d2e;
-  --bg-sidebar: #070b12;
-  --border-hairline: #1e293b;
-  --border-strong: #334155;
-  --ink-primary: #e2e8f0;
-  --ink-secondary: #94a3b8;
-  --ink-muted: #64748b;
-  --accent-primary: #0ea5e9;
-  --accent-hover: #38bdf8;
-  --accent-soft: rgba(14, 165, 233, 0.14);
-  --grid-line: rgba(56, 189, 248, 0.045);
+  --bg-canvas: #0e1014;
+  --bg-surface: #15181e;
+  --bg-subtle: #1c2028;
+  --bg-sidebar: #12151a;
+  --bg-inverted: #f4f5f7;
+  --ink-inverted: #171717;
+  --border-hairline: #252a34;
+  --border-subtle: #1e222b;
+  --border-strong: #374151;
+  --ink-primary: #f3f4f6;
+  --ink-secondary: #9ca3af;
+  --ink-muted: #6b7280;
+  --accent-primary: #f3f4f6;
+  --accent-hover: #e5e7eb;
+  --accent-blue: #60a5fa;
+  --accent-soft: rgba(255, 255, 255, 0.07);
+  --anomaly-border: rgba(239, 68, 68, 0.45);
+  --anomaly-bg: rgba(239, 68, 68, 0.07);
+  --grid-line: rgba(255, 255, 255, 0.025);
+  --card-shadow: 0 4px 16px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.2);
 }
 
 body {
@@ -41,11 +55,26 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-.infra-grid-bg {
+.takar-canvas-bg {
+  background-color: var(--bg-canvas);
   background-image:
     linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
-  background-size: 28px 28px;
+  background-size: 40px 40px;
+}
+
+.takar-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 16px;
+  box-shadow: var(--card-shadow);
+}
+
+.takar-mini-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  box-shadow: var(--card-shadow);
 }
 
 .tabular {
@@ -63,5 +92,5 @@ body {
 
 ::-webkit-scrollbar-thumb {
   background: var(--border-strong);
-  border-radius: 2px;
+  border-radius: 999px;
 }

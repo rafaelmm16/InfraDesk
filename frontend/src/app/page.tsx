@@ -2,21 +2,26 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Activity,
   AlertTriangle,
+  ArrowDownRight,
+  ArrowUpRight,
   Check,
+  ChevronRight,
   Copy,
   Database,
   Download,
   KeyRound,
+  LayoutGrid,
   LogOut,
   Menu,
   Moon,
+  PanelLeft,
   Plus,
   RefreshCw,
   Search,
   Server,
   ShieldAlert,
+  Sparkles,
   Sun,
   Terminal,
   TicketCheck,
@@ -52,128 +57,136 @@ import type {
 type NavSection = "overview" | "endpoints" | "tickets" | "users" | "governance";
 
 const SECTION_TITLE: Record<NavSection, string> = {
-  overview: "NOC_OVERVIEW // TELEMETRIA & TOPOLOGIA AD",
-  endpoints: "CMDB_NODES // INVENTÁRIO & ACTIVE DIRECTORY",
-  tickets: "ITSM_QUEUE // INCIDENTES & MOTOR DE SLA",
-  users: "IAM_DIRECTORY // USUÁRIOS & CONTROLE RBAC",
-  governance: "SYSLOG_STREAM // AUDITORIA & AGENTES DE COLETA",
+  overview: "Monitor ao vivo",
+  endpoints: "Inventário & Active Directory",
+  tickets: "Incidentes & SLA",
+  users: "Usuários & permissões",
+  governance: "Auditoria & coletores",
 };
 
-const STATUS_META: Record<AssetStatus, { label: string; tag: string; dot: string; badge: string }> = {
+const SITE_COLORS = [
+  "bg-blue-600 text-white",
+  "bg-orange-500 text-white",
+  "bg-emerald-500 text-white",
+  "bg-violet-500 text-white",
+  "bg-pink-500 text-white",
+  "bg-cyan-600 text-white",
+];
+
+const STATUS_META: Record<
+  AssetStatus,
+  { label: string; dot: string; pill: string; tile: string }
+> = {
   online: {
-    label: "ONLINE",
-    tag: "UP",
-    dot: "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.7)]",
-    badge: "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+    label: "OK",
+    dot: "bg-emerald-500",
+    pill: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400",
+    tile: "border border-(--border-hairline) bg-(--bg-surface) text-(--ink-secondary) hover:border-(--ink-primary)",
   },
   idle: {
-    label: "IDLE",
-    tag: "IDLE",
+    label: "Atenção",
     dot: "bg-amber-500",
-    badge: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+    pill: "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400",
+    tile: "bg-amber-500 text-white border border-amber-500 hover:bg-amber-600",
   },
   warning: {
-    label: "ALERTA",
-    tag: "CRIT",
-    dot: "bg-red-500 animate-pulse shadow-[0_0_8px_rgba(239,68,68,0.85)]",
-    badge: "border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400 font-semibold",
+    label: "Alerta",
+    dot: "bg-red-500 animate-pulse",
+    pill: "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400 font-medium",
+    tile: "bg-red-500 text-white border border-red-500 hover:bg-red-600",
   },
   offline: {
-    label: "OFFLINE",
-    tag: "DOWN",
-    dot: "bg-slate-400",
-    badge: "border-slate-500/30 bg-slate-500/10 text-[var(--ink-muted)]",
+    label: "Offline",
+    dot: "bg-neutral-400",
+    pill: "bg-(--bg-subtle) text-(--ink-muted)",
+    tile: "bg-(--bg-subtle) text-(--ink-muted) border border-(--border-hairline)",
   },
   maintenance: {
-    label: "MANUT.",
-    tag: "MAINT",
-    dot: "bg-sky-500",
-    badge: "border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400",
+    label: "Manutenção",
+    dot: "bg-blue-500",
+    pill: "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400",
+    tile: "bg-blue-500 text-white border border-blue-500",
   },
 };
 
-const ROLE_META: Record<Role, { label: string; tag: string; cls: string }> = {
+const ROLE_META: Record<Role, { label: string; cls: string }> = {
   admin: {
-    label: "Administrador",
-    tag: "ROOT / ADMIN",
-    cls: "border-sky-500/40 bg-sky-500/10 text-sky-600 dark:text-sky-400",
+    label: "Admin",
+    cls: "bg-[#171717] text-white dark:bg-white dark:text-[#171717]",
   },
   technician: {
     label: "Técnico N2",
-    tag: "NOC / TECH N2",
-    cls: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+    cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400",
   },
   requester: {
     label: "Solicitante",
-    tag: "REQUESTER",
-    cls: "border-slate-500/40 bg-slate-500/10 text-[var(--ink-secondary)]",
+    cls: "bg-(--bg-subtle) text-(--ink-secondary)",
   },
   viewer: {
     label: "Auditoria",
-    tag: "AUDIT / RO",
-    cls: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+    cls: "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400",
   },
 };
 
-const PRIORITY_META: Record<TicketPriority, { label: string; cls: string; bar: string }> = {
+const PRIORITY_META: Record<TicketPriority, { label: string; cls: string; dot: string }> = {
   critical: {
-    label: "P1 · CRÍTICA",
-    cls: "border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400 font-semibold",
-    bar: "border-l-red-500",
+    label: "P1 · Crítica",
+    cls: "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400 font-medium",
+    dot: "bg-red-500",
   },
   high: {
-    label: "P2 · ALTA",
-    cls: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
-    bar: "border-l-amber-500",
+    label: "P2 · Alta",
+    cls: "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400",
+    dot: "bg-amber-500",
   },
   medium: {
-    label: "P3 · MÉDIA",
-    cls: "border-sky-500/35 bg-sky-500/10 text-sky-700 dark:text-sky-400",
-    bar: "border-l-sky-500",
+    label: "P3 · Média",
+    cls: "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400",
+    dot: "bg-blue-500",
   },
   low: {
-    label: "P4 · BAIXA",
-    cls: "border-slate-500/30 bg-slate-500/10 text-[var(--ink-secondary)]",
-    bar: "border-l-slate-500",
+    label: "P4 · Baixa",
+    cls: "bg-(--bg-subtle) text-(--ink-secondary)",
+    dot: "bg-neutral-400",
   },
 };
 
 const STATUS_LABEL: Record<TicketStatus, string> = {
-  open: "OPEN",
-  in_progress: "IN_PROGRESS",
-  waiting_user: "WAITING",
-  resolved: "RESOLVED",
-  closed: "CLOSED",
+  open: "Aberto",
+  in_progress: "Em atendimento",
+  waiting_user: "Aguardando",
+  resolved: "Resolvido",
+  closed: "Encerrado",
 };
 
 const SLA_STYLE: Record<SlaState, { text: string; badge: string; label: string }> = {
   on_track: {
-    text: "text-[var(--ink-secondary)]",
-    badge: "border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]",
-    label: "OK",
+    text: "text-(--ink-secondary)",
+    badge: "bg-(--bg-subtle) text-(--ink-secondary)",
+    label: "No prazo",
   },
   at_risk: {
     text: "text-amber-600 dark:text-amber-400 font-medium",
-    badge: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 font-medium",
-    label: "RISCO",
+    badge: "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400 font-medium",
+    label: "Em risco",
   },
   breached: {
     text: "text-red-600 dark:text-red-400 font-semibold",
-    badge: "border-red-500/45 bg-red-500/15 text-red-600 dark:text-red-400 font-semibold",
-    label: "BREACH",
+    badge: "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400 font-semibold",
+    label: "Estourado",
   },
   met: {
     text: "text-emerald-600 dark:text-emerald-400",
-    badge: "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-    label: "MET",
+    badge: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400",
+    label: "Cumprido",
   },
 };
 
-const KANBAN_COLUMNS: Array<{ status: TicketStatus; title: string; code: string }> = [
-  { status: "open", title: "Fila Aberta", code: "OPEN" },
-  { status: "in_progress", title: "Em Atendimento", code: "EXEC" },
-  { status: "waiting_user", title: "Aguardando Usuário", code: "WAIT" },
-  { status: "resolved", title: "Resolvidos", code: "DONE" },
+const KANBAN_COLUMNS: Array<{ status: TicketStatus; title: string }> = [
+  { status: "open", title: "Fila aberta" },
+  { status: "in_progress", title: "Em atendimento" },
+  { status: "waiting_user", title: "Aguardando usuário" },
+  { status: "resolved", title: "Resolvidos" },
 ];
 
 function formatMinutes(mins: number): string {
@@ -189,29 +202,219 @@ function shortOu(adOu: string): string {
   return first.replace(/^OU=/i, "");
 }
 
-function ResourceMeter({ value, warnAt = 75, critAt = 90 }: { value: number; warnAt?: number; critAt?: number }) {
-  const clamped = Math.min(100, Math.max(0, value));
-  const barColor =
-    clamped >= critAt
-      ? "bg-red-500"
-      : clamped >= warnAt
-        ? "bg-amber-500"
-        : "bg-sky-500";
-  const textColor =
-    clamped >= critAt
-      ? "font-semibold text-red-600 dark:text-red-400"
-      : clamped >= warnAt
-        ? "text-amber-600 dark:text-amber-400"
-        : "text-[var(--ink-primary)]";
+function initials(name: string): string {
+  return name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+function DeltaPill({ value, baseline = 50 }: { value: number; baseline?: number }) {
+  const diff = Math.round(value - baseline);
+  if (value >= 85) {
+    return (
+      <span className="tabular inline-flex items-center gap-0.5 rounded-md bg-red-50 px-1.5 py-0.5 text-[11px] font-medium text-red-600 dark:bg-red-500/15 dark:text-red-400">
+        <ArrowUpRight className="h-3 w-3" />+{Math.max(1, diff)}%
+      </span>
+    );
+  }
+  if (value >= 68) {
+    return (
+      <span className="tabular inline-flex items-center gap-0.5 rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-500/15 dark:text-amber-400">
+        <ArrowUpRight className="h-3 w-3" />+{Math.max(1, diff)}%
+      </span>
+    );
+  }
+  return (
+    <span className="tabular inline-flex items-center gap-0.5 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
+      <ArrowDownRight className="h-3 w-3" />
+      {diff <= 0 ? `${diff}%` : `+${diff}%`}
+    </span>
+  );
+}
+
+function FleetLoadChart({
+  assets,
+  onSelectAsset,
+}: {
+  assets: Asset[];
+  onSelectAsset: (id: string) => void;
+}) {
+  if (assets.length === 0) {
+    return (
+      <div className="flex h-40 items-center justify-center rounded-xl bg-(--bg-subtle) text-xs text-(--ink-muted)">
+        Sem estações monitoradas para exibir o perfil de carga.
+      </div>
+    );
+  }
+
+  const width = 520;
+  const height = 164;
+  const padLeft = 32;
+  const padRight = 14;
+  const padTop = 14;
+  const padBottom = 26;
+  const innerW = width - padLeft - padRight;
+  const innerH = height - padTop - padBottom;
+
+  const toX = (idx: number) =>
+    assets.length === 1 ? padLeft + innerW / 2 : padLeft + (idx / (assets.length - 1)) * innerW;
+  const toY = (pct: number) =>
+    padTop + innerH - (Math.min(100, Math.max(0, pct)) / 100) * innerH;
+
+  const cpuPoints = assets.map((a, idx) => `${toX(idx)},${toY(a.cpuPercent)}`).join(" ");
+  const ramPoints = assets.map((a, idx) => `${toX(idx)},${toY(a.ramPercent)}`).join(" ");
+  const critY = toY(85);
+  const baseTopY = toY(65);
+  const baseBottomY = toY(20);
+
+  const peakAsset = assets.reduce(
+    (best, cur) => (cur.cpuPercent > best.cpuPercent ? cur : best),
+    assets[0]
+  );
 
   return (
-    <div className="inline-flex items-center justify-end gap-2">
-      <div className="hidden h-1.5 w-14 overflow-hidden bg-slate-500/20 sm:block">
-        <div className={`h-full ${barColor}`} style={{ width: `${clamped}%` }} />
-      </div>
-      <span className={`tabular w-11 text-right font-[family-name:var(--font-mono)] text-[11.5px] ${textColor}`}>
-        {value.toFixed(1)}%
-      </span>
+    <div className="relative">
+      <svg viewBox={`0 0 ${width} ${height}`} className="h-44 w-full overflow-visible">
+        {/* Baseline range band */}
+        <rect
+          x={padLeft}
+          y={baseTopY}
+          width={innerW}
+          height={baseBottomY - baseTopY}
+          fill="var(--bg-subtle)"
+          opacity="0.75"
+        />
+
+        {/* Anomaly zone band (>= 85%) */}
+        <rect
+          x={padLeft}
+          y={padTop}
+          width={innerW}
+          height={critY - padTop}
+          fill="#fde8e8"
+          className="dark:opacity-20"
+          opacity="0.65"
+        />
+
+        {[0, 25, 50, 75, 100].map((grid) => {
+          const y = toY(grid);
+          return (
+            <g key={grid}>
+              <line
+                x1={padLeft}
+                y1={y}
+                x2={width - padRight}
+                y2={y}
+                stroke="var(--border-subtle)"
+                strokeWidth="1"
+              />
+              {grid % 50 === 0 && (
+                <text x={0} y={y + 3} fill="var(--ink-muted)" fontSize="9.5">
+                  {grid}%
+                </text>
+              )}
+            </g>
+          );
+        })}
+
+        <line
+          x1={padLeft}
+          y1={critY}
+          x2={width - padRight}
+          y2={critY}
+          stroke="#e5484d"
+          strokeDasharray="3 3"
+          strokeOpacity="0.45"
+          strokeWidth="1"
+        />
+
+        <polyline
+          fill="none"
+          stroke="#9ca3af"
+          strokeWidth="1.4"
+          strokeDasharray="3 3"
+          points={ramPoints}
+        />
+
+        <polyline
+          fill="none"
+          stroke="var(--accent-blue)"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          points={cpuPoints}
+        />
+
+        {assets.map((a, idx) => {
+          const cx = toX(idx);
+          const cy = toY(a.cpuPercent);
+          const isPeak = a.id === peakAsset.id;
+          const isCrit = a.cpuPercent >= 85;
+          return (
+            <g
+              key={a.id}
+              onClick={() => onSelectAsset(a.id)}
+              className="cursor-pointer"
+            >
+              <circle
+                cx={cx}
+                cy={cy}
+                r={isPeak ? "4.5" : "3"}
+                fill={isCrit ? "#dc2626" : "var(--accent-blue)"}
+                stroke="var(--bg-surface)"
+                strokeWidth="1.5"
+              >
+                <title>
+                  {a.hostname} · CPU {a.cpuPercent}% · RAM {a.ramPercent}%
+                </title>
+              </circle>
+              <text
+                x={cx}
+                y={height - 6}
+                textAnchor="middle"
+                fill="var(--ink-muted)"
+                fontSize="8.5"
+              >
+                {a.hostname.length > 11 ? `${a.hostname.slice(0, 10)}…` : a.hostname}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+
+      {/* Takar Inverted Charcoal Focal Callout for Peak Node */}
+      {peakAsset && (
+        <button
+          type="button"
+          onClick={() => onSelectAsset(peakAsset.id)}
+          className="mt-2 flex w-full items-center justify-between rounded-xl bg-[#171717] px-3.5 py-2.5 text-left text-white transition hover:bg-[#262626] dark:bg-white dark:text-[#171717]"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[11px] opacity-75">
+              <span>Maior carga atual</span>
+              <span>·</span>
+              <span className="truncate">{peakAsset.department}</span>
+            </div>
+            <div className="mt-0.5 flex items-center gap-2 text-xs font-semibold">
+              <span className="font-mono">{peakAsset.hostname}</span>
+              <span className="opacity-60">·</span>
+              <span className="tabular">{peakAsset.cpuPercent.toFixed(1)}% CPU</span>
+            </div>
+          </div>
+          <span
+            className={`tabular shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium ${
+              peakAsset.cpuPercent >= 85
+                ? "bg-red-500 text-white"
+                : "bg-white/15 text-white dark:bg-black/10 dark:text-[#171717]"
+            }`}
+          >
+            RAM {peakAsset.ramPercent.toFixed(0)}%
+          </span>
+        </button>
+      )}
     </div>
   );
 }
@@ -219,8 +422,10 @@ function ResourceMeter({ value, warnAt = 75, critAt = 90 }: { value: number; war
 export default function InfraDeskConsolePage() {
   const [section, setSection] = useState<NavSection>("overview");
   const [ticketView, setTicketView] = useState<"table" | "kanban">("table");
-  const [darkTheme, setDarkTheme] = useState(true);
+  const [darkTheme, setDarkTheme] = useState(false);
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [selectedOuFocus, setSelectedOuFocus] = useState<string>("all");
   const [clockText, setClockText] = useState("");
 
   const [booting, setBooting] = useState(true);
@@ -407,6 +612,49 @@ export default function InfraDeskConsolePage() {
 
   const distinctOus = useMemo(() => Array.from(new Set(assets.map((a) => a.adOu))), [assets]);
 
+  const overviewAssets = useMemo(() => {
+    if (selectedOuFocus === "all") return assets;
+    return assets.filter((a) => a.adOu === selectedOuFocus);
+  }, [assets, selectedOuFocus]);
+
+  const groupedByOu = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        adOu: string;
+        department: string;
+        items: Asset[];
+        avgCpu: number;
+        warningCount: number;
+        idleCount: number;
+      }
+    >();
+    for (const a of assets) {
+      const existing = map.get(a.adOu);
+      if (existing) {
+        existing.items.push(a);
+        if (a.status === "warning") existing.warningCount += 1;
+        if (a.status === "idle") existing.idleCount += 1;
+      } else {
+        map.set(a.adOu, {
+          adOu: a.adOu,
+          department: a.department,
+          items: [a],
+          avgCpu: 0,
+          warningCount: a.status === "warning" ? 1 : 0,
+          idleCount: a.status === "idle" ? 1 : 0,
+        });
+      }
+    }
+    return Array.from(map.values()).map((g) => ({
+      ...g,
+      avgCpu:
+        g.items.length > 0
+          ? g.items.reduce((sum, item) => sum + item.cpuPercent, 0) / g.items.length
+          : 0,
+    }));
+  }, [assets]);
+
   const filteredAssets = useMemo(() => {
     return assets.filter((a) => {
       if (assetStatusFilter !== "all" && a.status !== assetStatusFilter) return false;
@@ -461,8 +709,8 @@ export default function InfraDeskConsolePage() {
   }, [users, userRoleFilter, userActiveFilter, userSearch]);
 
   const attentionAssets = useMemo(
-    () => assets.filter((a) => a.status === "warning" || a.idleMinutes >= 40),
-    [assets]
+    () => overviewAssets.filter((a) => a.status === "warning" || a.idleMinutes >= 40),
+    [overviewAssets]
   );
 
   const urgentTickets = useMemo(
@@ -502,12 +750,12 @@ export default function InfraDeskConsolePage() {
       if (res.autoTicket) {
         setNotice({
           tone: "error",
-          text: `[AUTO_INCIDENT] Saturação em ${res.asset.hostname} -> protocolo ${res.autoTicket.code} aberto.`,
+          text: `Saturação detectada em ${res.asset.hostname} · chamado ${res.autoTicket.code} aberto automaticamente.`,
         });
       } else {
         setNotice({
           tone: "normal",
-          text: `[TELEMETRY_OK] Heartbeat recebido de ${res.asset.hostname} (CPU ${res.sample.cpuPercent}% · RAM ${res.sample.ramPercent}%).`,
+          text: `Leitura recebida de ${res.asset.hostname} (CPU ${res.sample.cpuPercent}% · RAM ${res.sample.ramPercent}%).`,
         });
       }
     } catch (err) {
@@ -527,7 +775,7 @@ export default function InfraDeskConsolePage() {
       await refreshAll();
       setNotice({
         tone: "normal",
-        text: `[AD_LDAP_SYNC] Concluído: ${res.created} nodes adicionados, ${res.updated} reconciliados.`,
+        text: `Sincronização Active Directory concluída: ${res.created} adicionados, ${res.updated} atualizados.`,
       });
     } catch (err) {
       setNotice({
@@ -558,8 +806,8 @@ export default function InfraDeskConsolePage() {
       setNotice({
         tone: "normal",
         text: updated.active
-          ? `[IAM] Conta ${updated.email} reativada.`
-          : `[IAM] Conta ${updated.email} revogada/bloqueada.`,
+          ? `Conta ${updated.email} reativada.`
+          : `Conta ${updated.email} desativada.`,
       });
     } catch (err) {
       setNotice({
@@ -576,7 +824,7 @@ export default function InfraDeskConsolePage() {
     try {
       await apiClient.deleteUser(target.id);
       await refreshAll();
-      setNotice({ tone: "normal", text: `[IAM] Usuário ${target.email} removido.` });
+      setNotice({ tone: "normal", text: `Usuário ${target.email} removido.` });
     } catch (err) {
       setNotice({
         tone: "error",
@@ -617,7 +865,7 @@ export default function InfraDeskConsolePage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `cmdb-nodes-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `infradesk-nodes-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -630,10 +878,10 @@ export default function InfraDeskConsolePage() {
 
   if (booting) {
     return (
-      <div className="infra-grid-bg flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] font-[family-name:var(--font-mono)] text-xs text-[var(--ink-muted)]">
-        <div className="flex items-center gap-2.5 border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-sky-500" />
-          <span>INIT_CONTROL_PLANE :: VALIDANDO SESSÃO JWT...</span>
+      <div className="takar-canvas-bg flex min-h-screen items-center justify-center text-xs text-(--ink-muted)">
+        <div className="takar-mini-card flex items-center gap-2.5 px-4 py-2.5">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+          <span>Conectando ao InfraDesk...</span>
         </div>
       </div>
     );
@@ -654,7 +902,7 @@ export default function InfraDeskConsolePage() {
     (t) => t.status !== "resolved" && t.status !== "closed"
   ).length;
 
-  const opsNav: Array<{
+  const navItems: Array<{
     id: NavSection;
     label: string;
     icon: React.ReactNode;
@@ -664,7 +912,7 @@ export default function InfraDeskConsolePage() {
     ? [
         {
           id: "tickets",
-          label: "Meus Chamados",
+          label: "Meus chamados",
           icon: <TicketCheck className="h-4 w-4" />,
           count: activeMyTicketsCount,
         },
@@ -672,12 +920,12 @@ export default function InfraDeskConsolePage() {
     : [
         {
           id: "overview",
-          label: "Painel NOC",
-          icon: <Activity className="h-4 w-4" />,
+          label: "Monitor ao vivo",
+          icon: <LayoutGrid className="h-4 w-4" />,
         },
         {
           id: "endpoints",
-          label: "Nodes & Active Dir.",
+          label: "Estações & AD",
           icon: <Server className="h-4 w-4" />,
           count: summary?.fleet.total ?? assets.length,
           alert: (summary?.fleet.warning ?? 0) > 0,
@@ -689,29 +937,19 @@ export default function InfraDeskConsolePage() {
           count: summary?.tickets.totalActive ?? activeMyTicketsCount,
           alert: (summary?.tickets.criticalActive ?? 0) > 0,
         },
-      ];
-
-  const adminNav: Array<{
-    id: NavSection;
-    label: string;
-    icon: React.ReactNode;
-    count?: number;
-  }> = isRequester
-    ? []
-    : [
         ...(isAdmin
           ? [
               {
                 id: "users" as NavSection,
-                label: "IAM & Usuários",
+                label: "Usuários & RBAC",
                 icon: <Users className="h-4 w-4" />,
                 count: users.length,
               },
             ]
           : []),
         {
-          id: "governance" as NavSection,
-          label: "Syslog & Coletores",
+          id: "governance",
+          label: "Auditoria & coletores",
           icon: <Terminal className="h-4 w-4" />,
         },
       ];
@@ -721,631 +959,930 @@ export default function InfraDeskConsolePage() {
     setMobileNavOpen(false);
   };
 
-  const sidebarContent = (
-    <div className="flex h-full flex-col justify-between bg-[#070b12] text-slate-300">
-      <div>
-        {/* Brand Header */}
-        <div className="flex items-center justify-between border-b border-slate-800/90 px-4 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-6 w-6 items-center justify-center border border-sky-500/40 bg-sky-500/15 font-[family-name:var(--font-mono)] text-[11px] font-bold text-sky-400">
-              ID
-            </div>
-            <div>
-              <div className="font-[family-name:var(--font-mono)] text-xs font-bold tracking-wider text-white">
-                INFRADESK
-              </div>
-              <div className="font-[family-name:var(--font-mono)] text-[10px] text-slate-500">
-                NOC &amp; AD CMDB v2.1
-              </div>
-            </div>
-          </div>
+  const totalOpenAlerts = urgentTickets.length + attentionAssets.length;
+  const avgCpuFocus =
+    overviewAssets.length > 0
+      ? overviewAssets.reduce((acc, a) => acc + a.cpuPercent, 0) / overviewAssets.length
+      : summary?.fleet.avgCpuPercent ?? 0;
+  const avgRamFocus =
+    overviewAssets.length > 0
+      ? overviewAssets.reduce((acc, a) => acc + a.ramPercent, 0) / overviewAssets.length
+      : summary?.fleet.avgRamPercent ?? 0;
+  const onlineFocusCount = overviewAssets.filter((a) => a.status === "online").length;
+
+  const railContent = (expanded: boolean) => (
+    <div className="flex h-full flex-col justify-between bg-(--bg-sidebar) py-3">
+      <div className="flex flex-col gap-3 px-2.5">
+        {/* Top Utilities */}
+        <div className={`flex items-center ${expanded ? "justify-between px-1" : "flex-col gap-2"}`}>
           <button
-            onClick={() => setMobileNavOpen(false)}
-            className="p-1 text-slate-400 hover:text-white lg:hidden"
+            type="button"
+            onClick={() => setSidebarExpanded((s) => !s)}
+            title={expanded ? "Recolher menu" : "Expandir menu"}
+            className="hidden h-8 w-8 items-center justify-center rounded-lg text-(--ink-secondary) transition hover:bg-(--bg-subtle) hover:text-(--ink-primary) lg:flex"
           >
-            <X className="h-4 w-4" />
+            <PanelLeft className="h-4 w-4" />
           </button>
-        </div>
 
-        {/* Domain & Telemetry Heartbeat Pod */}
-        <div className="mx-3 mt-3 border border-slate-800 bg-[#0b111d] p-2.5 font-[family-name:var(--font-mono)] text-[10.5px]">
-          <div className="flex items-center justify-between text-slate-400">
-            <span>AD_FOREST</span>
-            <span className="text-slate-200">corp.infradesk.local</span>
-          </div>
-          <div className="mt-1.5 flex items-center justify-between text-slate-400">
-            <span>TRANSPORT</span>
-            <span className="inline-flex items-center gap-1.5 text-slate-200">
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  demoMode
-                    ? "bg-amber-500"
-                    : "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]"
-                }`}
-              />
-              {demoMode ? "SANDBOX_MEM" : "WSS_CONNECTED"}
-            </span>
-          </div>
-        </div>
-
-        {/* Operations Navigation */}
-        <nav className="mt-5 px-2.5">
-          <div className="mb-1.5 px-2 font-[family-name:var(--font-mono)] text-[10px] font-semibold uppercase tracking-widest text-slate-500">
-            // Operações
-          </div>
-          <div className="space-y-0.5">
-            {opsNav.map((item) => {
-              const active = section === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => selectSection(item.id)}
-                  className={`flex w-full items-center justify-between border-l-2 px-2.5 py-2 text-left text-xs transition ${
-                    active
-                      ? "border-sky-400 bg-sky-500/10 font-medium text-white"
-                      : "border-transparent text-slate-400 hover:bg-slate-800/50 hover:text-slate-200"
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <span className={active ? "text-sky-400" : "text-slate-500"}>{item.icon}</span>
-                    <span>{item.label}</span>
-                  </span>
-                  {item.count !== undefined && (
-                    <span
-                      className={`tabular border px-1.5 py-0.2 font-[family-name:var(--font-mono)] text-[10.5px] ${
-                        item.alert
-                          ? "border-red-500/40 bg-red-500/15 text-red-400"
-                          : "border-slate-800 bg-slate-900 text-slate-400"
-                      }`}
-                    >
-                      {item.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {adminNav.length > 0 && (
-            <>
-              <div className="mt-5 mb-1.5 px-2 font-[family-name:var(--font-mono)] text-[10px] font-semibold uppercase tracking-widest text-slate-500">
-                // Governança &amp; IAM
-              </div>
-              <div className="space-y-0.5">
-                {adminNav.map((item) => {
-                  const active = section === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => selectSection(item.id)}
-                      className={`flex w-full items-center justify-between border-l-2 px-2.5 py-2 text-left text-xs transition ${
-                        active
-                          ? "border-sky-400 bg-sky-500/10 font-medium text-white"
-                          : "border-transparent text-slate-400 hover:bg-slate-800/50 hover:text-slate-200"
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <span className={active ? "text-sky-400" : "text-slate-500"}>
-                          {item.icon}
-                        </span>
-                        <span>{item.label}</span>
-                      </span>
-                      {item.count !== undefined && (
-                        <span className="tabular border border-slate-800 bg-slate-900 px-1.5 font-[family-name:var(--font-mono)] text-[10.5px] text-slate-400">
-                          {item.count}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </>
+          {!isRequester && (
+            <button
+              type="button"
+              onClick={() => selectSection("endpoints")}
+              title="Buscar estações"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-(--border-hairline) bg-(--bg-surface) text-(--ink-secondary) transition hover:border-(--border-strong) hover:text-(--ink-primary)"
+            >
+              <Search className="h-3.5 w-3.5" />
+            </button>
           )}
+        </div>
+
+        {/* Main Navigation */}
+        <nav className="space-y-1">
+          {navItems.map((item) => {
+            const active = section === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => selectSection(item.id)}
+                title={!expanded ? item.label : undefined}
+                className={`relative flex w-full items-center rounded-lg transition ${
+                  expanded ? "justify-between px-2.5 py-2" : "h-9 justify-center"
+                } ${
+                  active
+                    ? "bg-(--accent-soft) font-medium text-(--ink-primary)"
+                    : "text-(--ink-muted) hover:bg-(--bg-subtle) hover:text-(--ink-primary)"
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <span className={active ? "text-(--ink-primary)" : ""}>{item.icon}</span>
+                  {expanded && <span className="truncate text-xs">{item.label}</span>}
+                </span>
+                {expanded && item.count !== undefined && (
+                  <span
+                    className={`tabular rounded-md px-1.5 py-0.5 text-[10.5px] font-medium ${
+                      item.alert
+                        ? "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400"
+                        : "bg-(--bg-subtle) text-(--ink-secondary)"
+                    }`}
+                  >
+                    {item.count}
+                  </span>
+                )}
+                {!expanded && item.alert && (
+                  <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-red-500" />
+                )}
+              </button>
+            );
+          })}
         </nav>
+
+        {/* Pinned OUs / Sites (Takar Signature Colorful Mini Icons) */}
+        {!isRequester && groupedByOu.length > 0 && (
+          <>
+            <div className="my-1 h-px bg-(--border-subtle)" />
+            <div className="space-y-1.5">
+              {expanded && (
+                <div className="px-2 text-[10.5px] font-medium text-(--ink-muted)">
+                  Unidades AD
+                </div>
+              )}
+              {groupedByOu.slice(0, 5).map((ou, idx) => {
+                const isSelected = section === "overview" && selectedOuFocus === ou.adOu;
+                return (
+                  <button
+                    key={ou.adOu}
+                    type="button"
+                    title={`${ou.department} (${ou.items.length} nodes)`}
+                    onClick={() => {
+                      if (section === "overview") {
+                        setSelectedOuFocus((cur) => (cur === ou.adOu ? "all" : ou.adOu));
+                      } else {
+                        setAssetOuFilter(ou.adOu);
+                        selectSection("endpoints");
+                      }
+                    }}
+                    className={`flex w-full items-center rounded-lg transition ${
+                      expanded ? "gap-2.5 px-2 py-1.5" : "h-9 justify-center"
+                    } ${
+                      isSelected
+                        ? "bg-(--accent-soft) text-(--ink-primary)"
+                        : "text-(--ink-secondary) hover:bg-(--bg-subtle)"
+                    }`}
+                  >
+                    <span
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold shadow-xs ${
+                        SITE_COLORS[idx % SITE_COLORS.length]
+                      }`}
+                    >
+                      {ou.department.slice(0, 2).toUpperCase()}
+                    </span>
+                    {expanded && (
+                      <span className="truncate text-xs font-medium">{ou.department}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
       </div>
 
-      {/* Bottom Operator Session Card */}
-      <div className="border-t border-slate-800/90 bg-[#05080e] p-3.5">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="truncate text-xs font-semibold text-slate-100">{currentUser.name}</div>
-            <div className="truncate font-[family-name:var(--font-mono)] text-[10.5px] text-slate-500">
-              {currentUser.email}
-            </div>
-          </div>
-          <span className="shrink-0 border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-[9.5px] font-medium text-sky-400">
-            {ROLE_META[currentUser.role].tag}
-          </span>
-        </div>
+      {/* Bottom Utilities */}
+      <div className="space-y-1 border-t border-(--border-subtle) px-2.5 pt-3">
+        <button
+          type="button"
+          onClick={() => setChangeOwnPasswordOpen(true)}
+          title={!expanded ? "Alterar senha" : undefined}
+          className={`flex w-full items-center rounded-lg text-(--ink-muted) transition hover:bg-(--bg-subtle) hover:text-(--ink-primary) ${
+            expanded ? "gap-2.5 px-2.5 py-2 text-xs" : "h-9 justify-center"
+          }`}
+        >
+          <KeyRound className="h-4 w-4" />
+          {expanded && <span>Alterar senha</span>}
+        </button>
 
-        <div className="mt-3 grid grid-cols-2 gap-1.5 font-[family-name:var(--font-mono)] text-[11px]">
-          <button
-            onClick={() => setChangeOwnPasswordOpen(true)}
-            className="inline-flex items-center justify-center gap-1.5 border border-slate-800 bg-slate-900/80 py-1.5 text-slate-300 transition hover:border-slate-700 hover:text-white"
-          >
-            <KeyRound className="h-3 w-3" />
-            <span>SENHA</span>
-          </button>
-          <button
-            onClick={handleLogout}
-            className="inline-flex items-center justify-center gap-1.5 border border-slate-800 bg-slate-900/80 py-1.5 text-slate-300 transition hover:border-red-500/50 hover:bg-red-500/10 hover:text-red-400"
-          >
-            <LogOut className="h-3 w-3" />
-            <span>SAIR</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          title={!expanded ? "Sair" : undefined}
+          className={`flex w-full items-center rounded-lg text-(--ink-muted) transition hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/15 dark:hover:text-red-400 ${
+            expanded ? "gap-2.5 px-2.5 py-2 text-xs" : "h-9 justify-center"
+          }`}
+        >
+          <LogOut className="h-4 w-4" />
+          {expanded && <span>Sair</span>}
+        </button>
       </div>
     </div>
   );
 
   return (
-    <div className="flex min-h-screen bg-[var(--bg-canvas)]">
-      {/* Desktop Fixed NOC Sidebar */}
-      <aside className="hidden w-60 shrink-0 border-r border-slate-800 lg:block">
-        <div className="sticky top-0 h-screen">{sidebarContent}</div>
-      </aside>
+    <div className="flex min-h-screen flex-col bg-(--bg-canvas)">
+      {/* Takar Top App Bar */}
+      <header className="sticky top-0 z-30 h-14 border-b border-(--border-hairline) bg-(--bg-surface)">
+        <div className="flex h-full items-center justify-between gap-3 px-4">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-(--border-hairline) text-(--ink-secondary) lg:hidden"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
 
-      {/* Mobile Sidebar Overlay */}
-      {mobileNavOpen && (
-        <div
-          className="fixed inset-0 z-50 flex bg-black/60 lg:hidden"
-          onClick={() => setMobileNavOpen(false)}
-        >
-          <div className="h-full w-64" onClick={(e) => e.stopPropagation()}>
-            {sidebarContent}
+            {/* Brand Mark + Wordmark */}
+            <button
+              type="button"
+              onClick={() => selectSection(isRequester ? "tickets" : "overview")}
+              className="flex items-center gap-2.5"
+            >
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#171717] text-white dark:bg-white dark:text-[#171717]">
+                <Sparkles className="h-3.5 w-3.5" />
+              </div>
+              <span className="text-[15px] font-semibold tracking-[-0.02em] text-(--ink-primary)">
+                InfraDesk
+              </span>
+            </button>
+
+            <span className="mx-1 hidden h-4 w-px bg-(--border-hairline) sm:inline-block" />
+
+            {/* Takar Workspace / AD Domain Pill */}
+            <div className="hidden items-center gap-2 rounded-lg border border-(--border-hairline) bg-(--bg-surface) px-2.5 py-1 text-xs sm:inline-flex">
+              <span className="flex h-4 w-4 items-center justify-center rounded bg-blue-600 text-[9px] font-bold text-white">
+                AD
+              </span>
+              <span className="font-medium text-(--ink-primary)">corp.infradesk.local</span>
+              <span className="rounded bg-[#171717] px-1.5 py-0.5 text-[9.5px] font-semibold text-white dark:bg-white dark:text-[#171717]">
+                {demoMode ? "Demo" : "Live"}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void refreshAll()}
+              title="Atualizar dados agora"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-(--border-hairline) bg-(--bg-surface) text-(--ink-secondary) transition hover:border-(--border-strong) hover:text-(--ink-primary)"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDarkTheme((d) => !d)}
+              title="Alternar tema claro/escuro"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-(--border-hairline) bg-(--bg-surface) text-(--ink-secondary) transition hover:border-(--border-strong) hover:text-(--ink-primary)"
+            >
+              {darkTheme ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            </button>
+
+            {!isRequester && (
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                title="Exportar inventário CSV"
+                className="hidden h-8 items-center gap-1.5 rounded-lg border border-(--border-hairline) bg-(--bg-surface) px-2.5 text-xs font-medium text-(--ink-secondary) transition hover:border-(--border-strong) hover:text-(--ink-primary) sm:inline-flex"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>CSV</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              disabled={!canCreateTicket}
+              onClick={() => {
+                setCreateTicketAssetId(null);
+                setCreateTicketOpen(true);
+              }}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#171717] px-3 text-xs font-medium text-white transition hover:bg-[#2d2d2d] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-[#171717] dark:hover:bg-neutral-200"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Novo chamado</span>
+            </button>
+
+            {/* User Avatar Pill */}
+            <div
+              title={`${currentUser.name} · ${currentUser.email}`}
+              className="flex h-8 items-center gap-2 rounded-full border border-(--border-hairline) bg-(--bg-surface) py-0.5 pr-2.5 pl-1"
+            >
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#171717] text-[10px] font-semibold text-white dark:bg-white dark:text-[#171717]">
+                {initials(currentUser.name)}
+              </span>
+              <span className="hidden max-w-27.5 truncate text-xs font-medium text-(--ink-primary) md:inline">
+                {currentUser.name.split(" ")[0]}
+              </span>
+            </div>
           </div>
         </div>
-      )}
+      </header>
 
-      {/* Right Operational Viewport */}
-      <div className="flex min-w-0 flex-1 flex-col justify-between">
-        <div>
-          {/* Top Command & Telemetry Header Bar */}
-          <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur">
-            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-2.5">
-              <div className="flex items-center gap-3">
+      {/* Body: Slim Left Rail + Main Canvas */}
+      <div className="flex min-h-[calc(100vh-3.5rem)] flex-1">
+        {/* Desktop Rail */}
+        <aside
+          className={`hidden shrink-0 border-r border-(--border-hairline) transition-all duration-200 lg:block ${
+            sidebarExpanded ? "w-56" : "w-14"
+          }`}
+        >
+          <div className="sticky top-14 h-[calc(100vh-3.5rem)]">{railContent(sidebarExpanded)}</div>
+        </aside>
+
+        {/* Mobile Drawer */}
+        {mobileNavOpen && (
+          <div
+            className="fixed inset-0 z-50 flex bg-black/35 backdrop-blur-[2px] lg:hidden"
+            onClick={() => setMobileNavOpen(false)}
+          >
+            <div
+              className="h-full w-64 border-r border-(--border-hairline) bg-(--bg-sidebar) shadow-xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex h-14 items-center justify-between border-b border-(--border-hairline) px-4">
+                <span className="text-sm font-semibold text-(--ink-primary)">InfraDesk</span>
                 <button
-                  onClick={() => setMobileNavOpen(true)}
-                  className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1.5 text-[var(--ink-secondary)] lg:hidden"
+                  onClick={() => setMobileNavOpen(false)}
+                  className="p-1 text-(--ink-muted) hover:text-(--ink-primary)"
                 >
-                  <Menu className="h-4 w-4" />
+                  <X className="h-4 w-4" />
                 </button>
-                <div className="font-[family-name:var(--font-mono)] text-xs font-semibold tracking-wide text-[var(--ink-primary)]">
-                  {isRequester ? "SERVICE_PORTAL // MEUS CHAMADOS" : SECTION_TITLE[section]}
-                </div>
               </div>
+              <div className="h-[calc(100%-3.5rem)]">{railContent(true)}</div>
+            </div>
+          </div>
+        )}
 
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                {/* Live Fleet Status Pills */}
-                {!isRequester && summary && (
-                  <div className="hidden items-center gap-1.5 font-[family-name:var(--font-mono)] text-[11px] xl:flex">
-                    <span className="inline-flex items-center gap-1.5 border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-1">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                      <span className="text-[var(--ink-secondary)]">UP:</span>
-                      <strong className="tabular text-[var(--ink-primary)]">
-                        {summary.fleet.online}
-                      </strong>
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1.5 border px-2 py-1 ${
-                        summary.fleet.warning > 0
-                          ? "border-red-500/40 bg-red-500/10 text-red-500"
-                          : "border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]"
-                      }`}
-                    >
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          summary.fleet.warning > 0 ? "animate-pulse bg-red-500" : "bg-slate-500"
-                        }`}
-                      />
-                      <span>WARN:</span>
-                      <strong className="tabular">{summary.fleet.warning}</strong>
-                    </span>
-                  </div>
-                )}
-
-                {/* Clock + Manual Refresh */}
-                {clockText && (
-                  <span className="tabular hidden border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1 font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-secondary)] sm:inline-block">
-                    {clockText} BRT
-                  </span>
-                )}
-
-                <button
-                  onClick={() => void refreshAll()}
-                  title="Atualizar telemetria agora"
-                  className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1.5 text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                </button>
-
-                <button
-                  onClick={() => setDarkTheme((d) => !d)}
-                  title="Alternar tema escuro/claro"
-                  className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1.5 text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
-                >
-                  {darkTheme ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-                </button>
-
-                {!isRequester && (
+        {/* Operational Workspace */}
+        <div className="takar-canvas-bg flex min-w-0 flex-1 flex-col justify-between">
+          <main className="mx-auto w-full max-w-380 flex-1 space-y-4 p-4 sm:p-5">
+            {/* Page Sub-header (Takar Style: Title Left + Live Status Chips Right) */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-[19px] font-semibold tracking-[-0.02em] text-(--ink-primary)">
+                  {isRequester ? "Meus chamados" : SECTION_TITLE[section]}
+                </h1>
+                {section === "overview" && selectedOuFocus !== "all" && (
                   <button
-                    onClick={handleExportCsv}
-                    className="inline-flex items-center gap-1.5 border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1 font-[family-name:var(--font-mono)] text-[11px] font-medium text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                    type="button"
+                    onClick={() => setSelectedOuFocus("all")}
+                    className="inline-flex items-center gap-1 rounded-md bg-[#171717] px-2 py-0.5 text-[11px] font-medium text-white dark:bg-white dark:text-[#171717]"
                   >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>CSV</span>
+                    <span>OU: {shortOu(selectedOuFocus)}</span>
+                    <X className="h-3 w-3" />
                   </button>
                 )}
-
-                <button
-                  disabled={!canCreateTicket}
-                  onClick={() => {
-                    setCreateTicketAssetId(null);
-                    setCreateTicketOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 bg-[var(--accent-primary)] px-3 py-1 font-[family-name:var(--font-mono)] text-[11px] font-semibold uppercase tracking-wider text-white transition hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Novo Chamado</span>
-                </button>
               </div>
-            </div>
-          </header>
 
-          {/* Main Operational Workspace */}
-          <main className="infra-grid-bg flex-1 space-y-5 p-5">
+              {!isRequester && summary && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex items-center gap-2 rounded-lg border border-(--border-hairline) bg-(--bg-surface)/95 px-3 py-1.5 text-[11.5px] text-(--ink-secondary) shadow-xs">
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        demoMode ? "bg-amber-500" : "bg-emerald-500"
+                      }`}
+                    />
+                    <span className="font-medium text-(--ink-primary)">
+                      {demoMode ? "Sandbox" : "Live"}
+                    </span>
+                    <span className="text-(--ink-muted)">·</span>
+                    <span className="tabular">última leitura {clockText || "--:--:--"}</span>
+                  </div>
+
+                  <div className="tabular inline-flex items-center gap-1.5 rounded-lg border border-(--border-hairline) bg-(--bg-surface)/95 px-3 py-1.5 text-[11.5px] font-medium text-(--ink-primary) shadow-xs">
+                    <span>
+                      {summary.fleet.online} de {summary.fleet.total} estações online
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Notice Toast Banner */}
             {notice && (
               <div
-                className={`flex items-center justify-between border-l-2 px-3.5 py-2 font-[family-name:var(--font-mono)] text-xs ${
+                className={`flex items-center justify-between rounded-xl border px-4 py-2.5 text-xs ${
                   notice.tone === "error"
-                    ? "border-red-500 border-y border-r border-y-red-500/30 border-r-red-500/30 bg-red-500/10 text-red-600 dark:text-red-300"
-                    : "border-sky-500 border-y border-r border-y-[var(--border-hairline)] border-r-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)]"
+                    ? "border-(--anomaly-border) bg-(--anomaly-bg) text-red-600 dark:text-red-400"
+                    : "border-(--border-hairline) bg-(--bg-surface) text-(--ink-primary) shadow-xs"
                 }`}
               >
                 <span>{notice.text}</span>
                 <button
                   onClick={() => setNotice(null)}
-                  className="ml-4 text-[11px] text-[var(--ink-muted)] underline hover:text-[var(--ink-primary)]"
+                  className="ml-4 text-[11px] font-medium text-(--ink-muted) hover:text-(--ink-primary)"
                 >
-                  [ACK]
+                  Dispensar
                 </button>
               </div>
             )}
 
-            {/* TAB 1: NOC OVERVIEW */}
+            {/* TAB 1: TAKAR BENTO OVERVIEW */}
             {section === "overview" && summary && !isRequester && (
-              <div className="space-y-5">
-                {/* 5-Panel NOC Telemetry Strip */}
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                  <div className="border border-[var(--border-hairline)] border-t-2 border-t-sky-500 bg-[var(--bg-surface)] p-3.5">
-                    <div className="font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-muted)]">
-                      NODES_MANAGED
-                    </div>
-                    <div className="tabular mt-1 font-[family-name:var(--font-mono)] text-2xl font-semibold">
-                      {summary.fleet.total}
-                    </div>
-                    <div className="mt-1.5 font-[family-name:var(--font-mono)] text-[11px] text-emerald-600 dark:text-emerald-400">
-                      {summary.fleet.online} ONLINE · {summary.fleet.offline} DOWN
+              <div className="space-y-4">
+                <div className="grid gap-3.5 lg:grid-cols-12">
+                  {/* LEFT COLUMN (3 cols): Sites/OUs Card + 2x2 KPI Mini-Cards */}
+                  <div className="space-y-3.5 lg:col-span-3">
+                    {/* Unidades (Sites) Card */}
+                    <section className="takar-card p-3.5">
+                      <div className="mb-2.5 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-(--ink-primary)">
+                            Unidades
+                          </h2>
+                          <span className="tabular rounded-md bg-(--bg-subtle) px-1.5 py-0.5 text-[11px] font-medium text-(--ink-secondary)">
+                            {groupedByOu.length}
+                          </span>
+                        </div>
+                        {selectedOuFocus !== "all" && (
+                          <button
+                            onClick={() => setSelectedOuFocus("all")}
+                            className="text-[11px] font-medium text-[#4e82b4] hover:underline"
+                          >
+                            Todas
+                          </button>
+                        )}
+                      </div>
+
+                      {groupedByOu.length === 0 ? (
+                        <p className="py-4 text-center text-xs text-(--ink-muted)">
+                          Nenhuma unidade inventariada.
+                        </p>
+                      ) : (
+                        <div className="space-y-1">
+                          {groupedByOu.map((ou, idx) => {
+                            const selected = selectedOuFocus === ou.adOu;
+                            const statusDot =
+                              ou.warningCount > 0
+                                ? "bg-red-500"
+                                : ou.idleCount > 0
+                                  ? "bg-amber-500"
+                                  : "bg-emerald-500";
+                            return (
+                              <button
+                                key={ou.adOu}
+                                type="button"
+                                onClick={() =>
+                                  setSelectedOuFocus((cur) => (cur === ou.adOu ? "all" : ou.adOu))
+                                }
+                                className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left transition ${
+                                  selected
+                                    ? "bg-(--bg-subtle) ring-1 ring-(--border-hairline)"
+                                    : "hover:bg-(--bg-subtle)/70"
+                                }`}
+                              >
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                  <span
+                                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold ${
+                                      SITE_COLORS[idx % SITE_COLORS.length]
+                                    }`}
+                                  >
+                                    {ou.department.slice(0, 2).toUpperCase()}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <div className="truncate text-xs font-medium text-(--ink-primary)">
+                                      {ou.department}
+                                    </div>
+                                    <div className="tabular truncate text-[11px] text-(--ink-muted)">
+                                      {ou.items.length} nodes · {ou.avgCpu.toFixed(0)}% CPU
+                                    </div>
+                                  </div>
+                                </div>
+                                <span className={`h-2 w-2 shrink-0 rounded-full ${statusDot}`} />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
+
+                    {/* 2x2 Ultra-Minimal KPI Mini-Card Grid */}
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="takar-mini-card p-3.5">
+                        <div className="text-[11px] text-(--ink-muted)">Carga CPU</div>
+                        <div className="tabular mt-1.5 text-xl font-semibold tracking-[-0.02em] text-(--ink-primary)">
+                          {avgCpuFocus.toFixed(1)}
+                          <span className="ml-0.5 text-[11px] font-normal text-(--ink-muted)">
+                            %
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="takar-mini-card p-3.5">
+                        <div className="text-[11px] text-(--ink-muted)">Memória</div>
+                        <div className="tabular mt-1.5 text-xl font-semibold tracking-[-0.02em] text-(--ink-primary)">
+                          {avgRamFocus.toFixed(1)}
+                          <span className="ml-0.5 text-[11px] font-normal text-(--ink-muted)">
+                            %
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="takar-mini-card p-3.5">
+                        <div className="text-[11px] text-(--ink-muted)">SLA no prazo</div>
+                        <div className="tabular mt-1.5 text-xl font-semibold tracking-[-0.02em] text-(--ink-primary)">
+                          {summary.tickets.slaCompliancePercent}
+                          <span className="ml-0.5 text-[11px] font-normal text-(--ink-muted)">
+                            %
+                          </span>
+                        </div>
+                      </div>
+
+                      <div
+                        className={`takar-mini-card p-3.5 ${
+                          totalOpenAlerts > 0
+                            ? "border-(--anomaly-border) bg-(--anomaly-bg)"
+                            : ""
+                        }`}
+                      >
+                        <div className="text-[11px] text-(--ink-muted)">Alertas abertos</div>
+                        <div
+                          className={`tabular mt-1.5 text-xl font-semibold tracking-[-0.02em] ${
+                            totalOpenAlerts > 0
+                              ? "text-red-600 dark:text-red-400"
+                              : "text-(--ink-primary)"
+                          }`}
+                        >
+                          {totalOpenAlerts}
+                          <span className="ml-1 text-[11px] font-normal text-(--ink-muted)">
+                            {totalOpenAlerts === 1 ? "alerta" : "alertas"}
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   </div>
 
-                  <div
-                    className={`border border-[var(--border-hairline)] border-t-2 bg-[var(--bg-surface)] p-3.5 ${
-                      summary.fleet.warning > 0 ? "border-t-red-500" : "border-t-emerald-500"
-                    }`}
-                  >
-                    <div className="font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-muted)]">
-                      CRITICAL_NODES
-                    </div>
-                    <div
-                      className={`tabular mt-1 font-[family-name:var(--font-mono)] text-2xl font-semibold ${
-                        summary.fleet.warning > 0 ? "text-red-500" : ""
-                      }`}
-                    >
-                      {summary.fleet.warning}
-                    </div>
-                    <div className="mt-1.5 font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-muted)]">
-                      CPU {summary.fleet.avgCpuPercent}% · RAM {summary.fleet.avgRamPercent}%
-                    </div>
-                  </div>
-
-                  <div className="border border-[var(--border-hairline)] border-t-2 border-t-amber-500 bg-[var(--bg-surface)] p-3.5">
-                    <div className="font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-muted)]">
-                      IDLE_SESSIONS
-                    </div>
-                    <div className="tabular mt-1 font-[family-name:var(--font-mono)] text-2xl font-semibold">
-                      {summary.fleet.idle}
-                    </div>
-                    <div className="mt-1.5 font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-muted)]">
-                      IDLEWATCH &ge; 30 MIN
-                    </div>
-                  </div>
-
-                  <div className="border border-[var(--border-hairline)] border-t-2 border-t-indigo-500 bg-[var(--bg-surface)] p-3.5">
-                    <div className="font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-muted)]">
-                      INCIDENT_QUEUE
-                    </div>
-                    <div className="tabular mt-1 font-[family-name:var(--font-mono)] text-2xl font-semibold">
-                      {summary.tickets.totalActive}
-                    </div>
-                    <div className="mt-1.5 font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-muted)]">
-                      {summary.tickets.criticalActive} P1 · {summary.tickets.inProgress} EXEC
-                    </div>
-                  </div>
-
-                  <div className="col-span-2 border border-[var(--border-hairline)] border-t-2 border-t-emerald-500 bg-[var(--bg-surface)] p-3.5 sm:col-span-1">
-                    <div className="font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-muted)]">
-                      SLA_COMPLIANCE
-                    </div>
-                    <div className="tabular mt-1 font-[family-name:var(--font-mono)] text-2xl font-semibold">
-                      {summary.tickets.slaCompliancePercent}%
-                    </div>
-                    <div className="mt-1.5 font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-muted)]">
-                      {summary.tickets.slaAtRiskActive} RISCO · {summary.tickets.slaBreachedActive} BREACH
-                    </div>
-                  </div>
-                </div>
-
-                {/* Fleet Aggregate Resource Load Strip */}
-                <div className="grid gap-3 border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:grid-cols-3">
-                  {[
-                    { label: "CLUSTER_CPU_LOAD (MÉDIA)", val: summary.fleet.avgCpuPercent },
-                    { label: "CLUSTER_RAM_ALLOC (MÉDIA)", val: summary.fleet.avgRamPercent },
-                    { label: "STORAGE_VOLUME_USAGE (MÉDIA)", val: summary.fleet.avgDiskPercent },
-                  ].map((m) => (
-                    <div key={m.label} className="space-y-1.5">
-                      <div className="flex items-center justify-between font-[family-name:var(--font-mono)] text-[11px]">
-                        <span className="text-[var(--ink-secondary)]">{m.label}</span>
-                        <span className="tabular font-semibold text-[var(--ink-primary)]">
-                          {m.val.toFixed(1)}%
+                  {/* CENTER COLUMN (5 cols): Load Profile Chart + Alerts Feed */}
+                  <div className="space-y-3.5 lg:col-span-5">
+                    {/* Load Profile Card */}
+                    <section className="takar-card p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-(--ink-primary)">
+                            Perfil de carga ·{" "}
+                            {selectedOuFocus === "all" ? "Frota AD" : shortOu(selectedOuFocus)}
+                          </h2>
+                        </div>
+                        <span className="rounded-md border border-(--border-hairline) bg-(--bg-subtle) px-2 py-0.5 text-[11px] font-medium text-(--ink-secondary)">
+                          Tempo real
                         </span>
                       </div>
-                      <div className="h-2 w-full overflow-hidden bg-slate-500/15">
-                        <div
-                          className={`h-full transition-all ${
-                            m.val >= 90
-                              ? "bg-red-500"
-                              : m.val >= 75
-                                ? "bg-amber-500"
-                                : "bg-sky-500"
-                          }`}
-                          style={{ width: `${Math.min(100, Math.max(0, m.val))}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
 
-                <div className="grid gap-5 lg:grid-cols-12">
-                  <div className="space-y-5 lg:col-span-8">
-                    {/* Priority Alert Feed */}
-                    <section className="border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                      <div className="flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-2.5">
-                        <div className="flex items-center gap-2 font-[family-name:var(--font-mono)] text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
-                          <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
-                          <span>ACTIVE_ALERTS // FILA DE ALTA PRIORIDADE &amp; SATURAÇÃO</span>
+                      <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="tabular text-2xl font-semibold tracking-[-0.02em] text-(--ink-primary)">
+                            {avgCpuFocus.toFixed(1)}%
+                          </span>
+                          <span className="text-xs text-(--ink-muted)">CPU média agora</span>
+                        </div>
+
+                        {summary.fleet.warning > 0 ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-500/15 dark:text-amber-400">
+                            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                            {summary.fleet.warning}{" "}
+                            {summary.fleet.warning === 1 ? "node em alerta" : "nodes em alerta"}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                            Operação normal
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="mt-2 mb-3 flex flex-wrap items-center gap-4 text-[11px] text-(--ink-muted)">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="inline-block h-0.5 w-3 rounded-full bg-[#4e82b4]" />
+                          CPU por estação
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="inline-block h-0.5 w-3 border-t border-dashed border-[#9ca3af]" />
+                          RAM
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="inline-block h-2.5 w-2.5 rounded-[3px] bg-[#fde8e8] ring-1 ring-[#f4b8b4] dark:bg-red-500/20" />
+                          Anomalia (&ge;85%)
+                        </span>
+                      </div>
+
+                      <FleetLoadChart
+                        assets={overviewAssets.slice(0, 8)}
+                        onSelectAsset={(id) => void handleInspectAsset(id)}
+                      />
+                    </section>
+
+                    {/* Alerts Feed Card */}
+                    <section className="takar-card p-4">
+                      <div className="mb-3 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-(--ink-primary)">
+                            Alertas
+                          </h2>
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                              totalOpenAlerts > 0
+                                ? "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400"
+                                : "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
+                            }`}
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                totalOpenAlerts > 0 ? "bg-amber-500" : "bg-emerald-500"
+                              }`}
+                            />
+                            {totalOpenAlerts} {totalOpenAlerts === 1 ? "aberto" : "abertos"}
+                          </span>
                         </div>
                         <button
                           onClick={() => setSection("tickets")}
-                          className="font-[family-name:var(--font-mono)] text-[11px] text-[var(--accent-primary)] hover:underline"
+                          className="inline-flex items-center gap-0.5 text-[11.5px] font-medium text-[#4e82b4] hover:underline"
                         >
-                          VER_FILA →
+                          <span>Ver fila</span>
+                          <ChevronRight className="h-3.5 w-3.5" />
                         </button>
                       </div>
 
                       {urgentTickets.length === 0 && attentionAssets.length === 0 ? (
-                        <div className="px-4 py-8 text-center font-[family-name:var(--font-mono)] text-xs text-[var(--ink-muted)]">
-                          [STATUS: NOMINAL] Nenhum alerta crítico de telemetria ou violação de SLA no momento.
+                        <div className="rounded-xl bg-(--bg-subtle) px-4 py-6 text-center text-xs text-(--ink-muted)">
+                          Nenhum alerta crítico de telemetria ou violação de SLA no momento.
                         </div>
                       ) : (
-                        <div className="divide-y divide-[var(--border-hairline)]">
-                          {urgentTickets.map((t) => (
+                        <div className="space-y-2">
+                          {urgentTickets.slice(0, 3).map((t) => (
                             <div
                               key={t.id}
                               onClick={() => void handleInspectTicket(t.id)}
-                              className="flex cursor-pointer items-center justify-between gap-4 border-l-2 border-l-red-500 px-4 py-2.5 text-xs transition hover:bg-[var(--bg-subtle)]"
+                              className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-(--anomaly-border) bg-(--anomaly-bg) px-3.5 py-2.5 transition hover:brightness-98"
                             >
                               <div className="min-w-0">
-                                <span className="mr-2.5 border border-red-500/30 bg-red-500/10 px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-[10.5px] text-red-500">
-                                  {t.code}
-                                </span>
-                                <span className="font-medium text-[var(--ink-primary)]">
-                                  {t.title}
-                                </span>
-                              </div>
-                              <div className="tabular flex shrink-0 items-center gap-2.5 font-[family-name:var(--font-mono)] text-[11px]">
-                                {t.assetHostname && (
-                                  <span className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[var(--ink-secondary)]">
-                                    {t.assetHostname}
+                                <div className="flex items-center gap-1.5 text-[11px] text-(--ink-muted)">
+                                  <AlertTriangle className="h-3 w-3 text-red-500" />
+                                  <span className="font-mono font-medium text-red-600 dark:text-red-400">
+                                    {t.code}
                                   </span>
-                                )}
-                                <span className={`border px-1.5 py-0.5 ${SLA_STYLE[t.slaState].badge}`}>
-                                  {SLA_STYLE[t.slaState].label} · {formatMinutes(t.slaRemainingMinutes)}
-                                </span>
+                                  {t.assetHostname && <span>· {t.assetHostname}</span>}
+                                </div>
+                                <div className="mt-0.5 truncate text-xs font-medium text-(--ink-primary)">
+                                  {t.title}
+                                </div>
                               </div>
-                            </div>
-                          ))}
-
-                          {attentionAssets.map((a) => (
-                            <div
-                              key={a.id}
-                              onClick={() => void handleInspectAsset(a.id)}
-                              className={`flex cursor-pointer items-center justify-between gap-4 border-l-2 px-4 py-2.5 text-xs transition hover:bg-[var(--bg-subtle)] ${
-                                a.status === "warning" ? "border-l-red-500" : "border-l-amber-500"
-                              }`}
-                            >
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                <span
-                                  className={`h-2 w-2 shrink-0 rounded-full ${
-                                    STATUS_META[a.status].dot
-                                  }`}
-                                />
-                                <span className="font-[family-name:var(--font-mono)] font-semibold text-[var(--ink-primary)]">
-                                  {a.hostname}
-                                </span>
-                                <span className="truncate font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-muted)]">
-                                  {a.ipAddress} · {a.loggedUser} ({a.department})
-                                </span>
-                              </div>
-                              <span className="tabular shrink-0 font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-secondary)]">
-                                {a.status === "warning"
-                                  ? `CPU ${a.cpuPercent}% | DISK ${a.diskPercent}%`
-                                  : `IDLE ${a.idleMinutes}m`}
+                              <span
+                                className={`tabular shrink-0 rounded-md px-2 py-0.5 text-[11px] ${
+                                  SLA_STYLE[t.slaState].badge
+                                }`}
+                              >
+                                {formatMinutes(t.slaRemainingMinutes)}
                               </span>
                             </div>
                           ))}
-                        </div>
-                      )}
-                    </section>
 
-                    {/* Active Directory Topology Table */}
-                    <section className="border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                      <div className="flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-2.5">
-                        <div className="flex items-center gap-2 font-[family-name:var(--font-mono)] text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
-                          <Server className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                          <span>AD_TOPOLOGY // UNIDADES ORGANIZACIONAIS (LDAP / OU)</span>
-                        </div>
-                        <button
-                          onClick={() => setSection("endpoints")}
-                          className="font-[family-name:var(--font-mono)] text-[11px] text-[var(--accent-primary)] hover:underline"
-                        >
-                          EXPLORAR_NODES →
-                        </button>
-                      </div>
-
-                      {summary.byOu.length === 0 ? (
-                        <div className="px-4 py-8 text-center font-[family-name:var(--font-mono)] text-xs text-[var(--ink-muted)]">
-                          [CMDB_EMPTY] Nenhum node inventariado. Execute o coletor CLI/WinRM ou sincronize o Active Directory.
-                        </div>
-                      ) : (
-                        <div className="overflow-x-auto">
-                          <table className="w-full border-collapse text-left text-xs">
-                            <thead>
-                              <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-muted)]">
-                                <th className="px-4 py-2">Setor / Escopo</th>
-                                <th className="px-4 py-2">Distinguished Name (DN)</th>
-                                <th className="px-4 py-2 text-right">Nodes</th>
-                                <th className="px-4 py-2 text-right">Idle</th>
-                                <th className="px-4 py-2 text-right">Warn</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-[var(--border-hairline)]">
-                              {summary.byOu.map((ou) => (
-                                <tr
-                                  key={ou.adOu}
-                                  onClick={() => {
-                                    setAssetOuFilter(ou.adOu);
-                                    setSection("endpoints");
-                                  }}
-                                  className="cursor-pointer transition hover:bg-[var(--bg-subtle)]"
-                                >
-                                  <td className="px-4 py-2.5 font-medium text-[var(--ink-primary)]">
-                                    {ou.department}
-                                  </td>
-                                  <td className="max-w-[290px] truncate px-4 py-2.5 font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-muted)]">
-                                    {ou.adOu}
-                                  </td>
-                                  <td className="tabular px-4 py-2.5 text-right font-[family-name:var(--font-mono)] font-semibold">
-                                    {ou.count}
-                                  </td>
-                                  <td className="tabular px-4 py-2.5 text-right font-[family-name:var(--font-mono)] text-amber-500">
-                                    {ou.idleCount || "0"}
-                                  </td>
-                                  <td
-                                    className={`tabular px-4 py-2.5 text-right font-[family-name:var(--font-mono)] ${
-                                      ou.warningCount > 0
-                                        ? "font-bold text-red-500"
-                                        : "text-[var(--ink-muted)]"
+                          {attentionAssets.slice(0, 3).map((a) => (
+                            <div
+                              key={a.id}
+                              onClick={() => void handleInspectAsset(a.id)}
+                              className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition hover:bg-(--bg-subtle) ${
+                                a.status === "warning"
+                                  ? "border-(--anomaly-border) bg-(--anomaly-bg)"
+                                  : "border-(--border-hairline) bg-(--bg-surface)"
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className={`h-2 w-2 shrink-0 rounded-full ${
+                                      STATUS_META[a.status].dot
                                     }`}
-                                  >
-                                    {ou.warningCount || "0"}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
+                                  />
+                                  <span className="font-mono text-xs font-semibold text-(--ink-primary)">
+                                    {a.hostname}
+                                  </span>
+                                  <span className="truncate text-[11px] text-(--ink-muted)">
+                                    {a.department}
+                                  </span>
+                                </div>
+                                <div className="mt-0.5 pl-4 text-[11px] text-(--ink-muted)">
+                                  {a.loggedUser} · {a.ipAddress}
+                                </div>
+                              </div>
+                              <div className="shrink-0">
+                                {a.status === "warning" ? (
+                                  <DeltaPill value={a.cpuPercent} />
+                                ) : (
+                                  <span className="tabular rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-500/15 dark:text-amber-400">
+                                    Ocioso {a.idleMinutes}m
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          ))}
                         </div>
                       )}
                     </section>
                   </div>
 
-                  {/* Right Column: Terminal Syslog Stream */}
-                  <aside className="lg:col-span-4">
-                    <div className="border border-[var(--border-hairline)] bg-[#070b12] text-slate-300">
-                      <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
-                        <div className="flex items-center gap-2 font-[family-name:var(--font-mono)] text-[11px] font-semibold uppercase tracking-wider text-slate-200">
-                          <Terminal className="h-3.5 w-3.5 text-sky-400" />
-                          <span>AUDIT_TAIL // EVENT STREAM</span>
+                  {/* RIGHT COLUMN (4 cols): Takar "Halls" / Asset Groups with Square Status Matrix Tiles */}
+                  <div className="lg:col-span-4">
+                    <section className="takar-card flex h-full flex-col p-4">
+                      <div className="mb-3 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-(--ink-primary)">
+                            Grupos de nodes
+                          </h2>
+                          <span className="tabular rounded-md bg-(--bg-subtle) px-1.5 py-0.5 text-[11px] font-medium text-(--ink-secondary)">
+                            {assets.length} ativos
+                          </span>
                         </div>
                         <button
-                          onClick={() => setSection("governance")}
-                          className="font-[family-name:var(--font-mono)] text-[10.5px] text-sky-400 hover:underline"
+                          onClick={() => setSection("endpoints")}
+                          className="inline-flex items-center gap-0.5 text-[11.5px] font-medium text-[#4e82b4] hover:underline"
                         >
-                          FULL_LOG
+                          <span>Inventário</span>
+                          <ChevronRight className="h-3.5 w-3.5" />
                         </button>
                       </div>
 
-                      <div className="p-3.5 font-[family-name:var(--font-mono)] text-[11px]">
-                        {auditLogs.length === 0 ? (
-                          <p className="text-slate-500">-- Sem eventos no buffer --</p>
-                        ) : (
-                          <div className="space-y-3">
-                            {auditLogs.slice(0, 7).map((log) => (
+                      {groupedByOu.length === 0 ? (
+                        <div className="flex flex-1 items-center justify-center rounded-xl bg-(--bg-subtle) p-6 text-center text-xs text-(--ink-muted)">
+                          Nenhum node inventariado. Sincronize o Active Directory na aba Estações.
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5">
+                          {groupedByOu.map((group) => {
+                            const hasAlert = group.warningCount > 0;
+                            return (
                               <div
-                                key={log.id}
-                                className="border-l border-slate-800 pl-3 leading-relaxed"
+                                key={group.adOu}
+                                className={`rounded-xl border p-3.5 transition ${
+                                  hasAlert
+                                    ? "border-(--anomaly-border) bg-(--anomaly-bg)"
+                                    : "border-(--border-hairline) bg-(--bg-surface)"
+                                }`}
                               >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-sky-400">{log.action}</span>
-                                  <time className="tabular text-[10px] text-slate-500">
-                                    {new Date(log.createdAt).toLocaleTimeString("pt-BR", {
-                                      hour: "2-digit",
-                                      minute: "2-digit",
-                                      second: "2-digit",
-                                    })}
-                                  </time>
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="truncate text-xs font-semibold text-(--ink-primary)">
+                                      {group.department}
+                                    </div>
+                                    <div className="truncate font-mono text-[10.5px] text-(--ink-muted)">
+                                      OU={shortOu(group.adOu)}
+                                    </div>
+                                  </div>
+                                  <DeltaPill value={group.avgCpu} />
                                 </div>
-                                <p className="mt-0.5 font-[family-name:var(--font-sans)] text-[11.5px] text-slate-300">
-                                  {log.summary}
-                                </p>
-                                <div className="mt-0.5 text-[10px] text-slate-500">
-                                  actor={log.actorName} role={log.actorRole}
+
+                                <div className="mt-2 flex items-baseline justify-between text-[11px] text-(--ink-muted)">
+                                  <span className="tabular">
+                                    Média{" "}
+                                    <strong className="font-semibold text-(--ink-primary)">
+                                      {group.avgCpu.toFixed(1)}%
+                                    </strong>{" "}
+                                    CPU
+                                  </span>
+                                  <span className="tabular">
+                                    {group.items.filter((i) => i.status === "online").length}/
+                                    {group.items.length} online
+                                  </span>
+                                </div>
+
+                                {/* Signature Takar Square Status Matrix Tiles */}
+                                <div className="mt-3 flex flex-wrap gap-1.5">
+                                  {group.items.map((node, nodeIdx) => (
+                                    <button
+                                      key={node.id}
+                                      type="button"
+                                      onClick={() => void handleInspectAsset(node.id)}
+                                      title={`${node.hostname} · CPU ${node.cpuPercent}% · RAM ${node.ramPercent}% (${STATUS_META[node.status].label})`}
+                                      className={`tabular flex h-7 w-7 items-center justify-center rounded-md text-[10.5px] font-medium transition ${
+                                        STATUS_META[node.status].tile
+                                      }`}
+                                    >
+                                      {String(nodeIdx + 1).padStart(2, "0")}
+                                    </button>
+                                  ))}
                                 </div>
                               </div>
-                            ))}
-                          </div>
-                        )}
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div className="mt-auto pt-3">
+                        <div className="flex flex-wrap items-center gap-3 border-t border-(--border-subtle) pt-2.5 text-[10.5px] text-(--ink-muted)">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="h-2.5 w-2.5 rounded-[3px] border border-(--border-hairline) bg-(--bg-surface)" />
+                            Normal
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="h-2.5 w-2.5 rounded-[3px] bg-amber-500" />
+                            Atenção
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="h-2.5 w-2.5 rounded-[3px] bg-red-500" />
+                            Alerta
+                          </span>
+                        </div>
                       </div>
+                    </section>
+                  </div>
+                </div>
+
+                {/* BOTTOM ROW (12 cols): Meter Readings Table (7) + Recent Audit Events (5) */}
+                <div className="grid gap-3.5 lg:grid-cols-12">
+                  {/* Leituras dos nodes (Takar Meter Readings Table) */}
+                  <section className="takar-card overflow-hidden lg:col-span-7">
+                    <div className="flex items-center justify-between border-b border-(--border-subtle) px-4 py-3.5">
+                      <div className="flex items-center gap-2">
+                        <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-(--ink-primary)">
+                          Leituras dos nodes
+                        </h2>
+                        <span className="tabular rounded-md bg-(--bg-subtle) px-1.5 py-0.5 text-[11px] font-medium text-(--ink-secondary)">
+                          {onlineFocusCount} de {overviewAssets.length}
+                        </span>
+                      </div>
+                      <button
+                        onClick={() => setSection("endpoints")}
+                        className="text-[11.5px] font-medium text-[#4e82b4] hover:underline"
+                      >
+                        Ver todos
+                      </button>
                     </div>
-                  </aside>
+
+                    {overviewAssets.length === 0 ? (
+                      <div className="px-4 py-10 text-center text-xs text-(--ink-muted)">
+                        Nenhuma estação encontrada.
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full border-collapse text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-(--border-subtle) text-[11px] font-medium text-(--ink-muted)">
+                              <th className="px-4 py-2.5 font-medium">Node</th>
+                              <th className="px-4 py-2.5 font-medium">Unidade</th>
+                              <th className="px-4 py-2.5 text-right font-medium">CPU</th>
+                              <th className="px-4 py-2.5 text-right font-medium">vs base</th>
+                              <th className="px-4 py-2.5 text-right font-medium">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-(--border-subtle)">
+                            {overviewAssets.slice(0, 6).map((a) => {
+                              const st = STATUS_META[a.status];
+                              return (
+                                <tr
+                                  key={a.id}
+                                  onClick={() => void handleInspectAsset(a.id)}
+                                  className="cursor-pointer transition hover:bg-(--bg-subtle)/70"
+                                >
+                                  <td className="whitespace-nowrap px-4 py-2.5">
+                                    <div className="font-medium text-(--ink-primary)">
+                                      {a.hostname}
+                                    </div>
+                                    <div className="text-[11px] text-(--ink-muted)">
+                                      {a.ipAddress}
+                                    </div>
+                                  </td>
+                                  <td className="px-4 py-2.5 text-(--ink-secondary)">
+                                    {a.department}
+                                  </td>
+                                  <td className="tabular whitespace-nowrap px-4 py-2.5 text-right font-medium text-(--ink-primary)">
+                                    {a.cpuPercent.toFixed(1)}%
+                                  </td>
+                                  <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                                    <DeltaPill value={a.cpuPercent} />
+                                  </td>
+                                  <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                                    <span
+                                      className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-medium ${st.pill}`}
+                                    >
+                                      <span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} />
+                                      {st.label}
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </section>
+
+                  {/* Eventos recentes (Clean Light-Mode Stream) */}
+                  <section className="takar-card flex flex-col overflow-hidden lg:col-span-5">
+                    <div className="flex items-center justify-between border-b border-(--border-subtle) px-4 py-3.5">
+                      <div className="flex items-center gap-2">
+                        <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-(--ink-primary)">
+                          Eventos recentes
+                        </h2>
+                        <span className="tabular rounded-md bg-(--bg-subtle) px-1.5 py-0.5 text-[11px] font-medium text-(--ink-secondary)">
+                          {auditLogs.length}
+                        </span>
+                      </div>
+                      <button
+                        onClick={() => setSection("governance")}
+                        className="text-[11.5px] font-medium text-[#4e82b4] hover:underline"
+                      >
+                        Auditoria completa
+                      </button>
+                    </div>
+
+                    <div className="flex-1 divide-y divide-(--border-subtle) px-4">
+                      {auditLogs.length === 0 ? (
+                        <div className="py-10 text-center text-xs text-(--ink-muted)">
+                          Sem eventos registrados no momento.
+                        </div>
+                      ) : (
+                        auditLogs.slice(0, 6).map((log) => (
+                          <div key={log.id} className="py-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="rounded-md bg-(--bg-subtle) px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-(--ink-primary)">
+                                {log.action}
+                              </span>
+                              <time className="tabular text-[11px] text-(--ink-muted)">
+                                {new Date(log.createdAt).toLocaleTimeString("pt-BR", {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </time>
+                            </div>
+                            <p className="mt-1 text-xs text-(--ink-secondary)">
+                              {log.summary}
+                            </p>
+                            <div className="mt-0.5 text-[11px] text-(--ink-muted)">
+                              {log.actorName} · {log.actorRole}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </section>
                 </div>
               </div>
             )}
 
             {/* TAB 2: INVENTORY & ENDPOINTS */}
             {section === "endpoints" && !isRequester && (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3">
+              <div className="space-y-3.5">
+                <div className="takar-mini-card flex flex-wrap items-center justify-between gap-2.5 p-3">
                   <div className="flex flex-1 flex-wrap items-center gap-2">
-                    <div className="relative min-w-[240px] max-w-sm flex-1">
-                      <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                    <div className="relative min-w-60 max-w-sm flex-1">
+                      <Search className="pointer-events-none absolute top-2.5 left-3 h-3.5 w-3.5 text-(--ink-muted)" />
                       <input
                         value={assetSearch}
                         onChange={(e) => setAssetSearch(e.target.value)}
-                        placeholder="grep hostname, tag, IP, usuário ou setor..."
-                        className="w-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] py-1.5 pr-3 pl-8 font-[family-name:var(--font-mono)] text-xs outline-none focus:border-[var(--accent-primary)]"
+                        placeholder="Buscar hostname, patrimônio, IP, usuário ou setor..."
+                        className="w-full rounded-lg border border-(--border-hairline) bg-(--bg-subtle) py-1.5 pr-3 pl-8 text-xs outline-none transition focus:border-(--ink-primary) focus:bg-(--bg-surface)"
                       />
                     </div>
 
                     <select
                       value={assetOuFilter}
                       onChange={(e) => setAssetOuFilter(e.target.value)}
-                      className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5 font-[family-name:var(--font-mono)] text-xs outline-none focus:border-[var(--accent-primary)]"
+                      className="rounded-lg border border-(--border-hairline) bg-(--bg-subtle) px-2.5 py-1.5 text-xs outline-none focus:border-(--ink-primary)"
                     >
-                      <option value="all">OU_SCOPE: ALL</option>
+                      <option value="all">Todas as OUs</option>
                       {distinctOus.map((ou) => (
                         <option key={ou} value={ou}>
-                          OU={shortOu(ou)}
+                          {shortOu(ou)}
                         </option>
                       ))}
                     </select>
@@ -1353,102 +1890,113 @@ export default function InfraDeskConsolePage() {
                     <select
                       value={assetStatusFilter}
                       onChange={(e) => setAssetStatusFilter(e.target.value)}
-                      className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5 font-[family-name:var(--font-mono)] text-xs outline-none focus:border-[var(--accent-primary)]"
+                      className="rounded-lg border border-(--border-hairline) bg-(--bg-subtle) px-2.5 py-1.5 text-xs outline-none focus:border-(--ink-primary)"
                     >
-                      <option value="all">STATE: ALL</option>
-                      <option value="warning">CRIT / WARNING</option>
-                      <option value="online">ONLINE</option>
-                      <option value="idle">IDLE (&ge;30m)</option>
-                      <option value="offline">OFFLINE</option>
+                      <option value="all">Todos os status</option>
+                      <option value="warning">Alerta</option>
+                      <option value="online">Online</option>
+                      <option value="idle">Ocioso (&ge;30m)</option>
+                      <option value="offline">Offline</option>
                     </select>
                   </div>
 
                   <button
                     disabled={!canOperateInfra || busyAction}
                     onClick={() => void handleAdSync()}
-                    className="inline-flex items-center gap-1.5 border border-[var(--accent-primary)]/50 bg-[var(--accent-soft)] px-3 py-1.5 font-[family-name:var(--font-mono)] text-xs font-medium text-[var(--accent-primary)] transition hover:bg-[var(--accent-primary)] hover:text-white disabled:opacity-40"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#171717] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#2d2d2d] disabled:opacity-40 dark:bg-white dark:text-[#171717]"
                   >
                     <RefreshCw className={`h-3.5 w-3.5 ${busyAction ? "animate-spin" : ""}`} />
-                    <span>SYNC ACTIVE DIRECTORY</span>
+                    <span>Sincronizar AD</span>
                   </button>
                 </div>
 
                 {filteredAssets.length === 0 ? (
-                  <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-12 text-center font-[family-name:var(--font-mono)] text-xs text-[var(--ink-muted)]">
-                    [0 NODES] Nenhum host registrado para o filtro atual. Inicie o coletor (`npm run agent:once`) ou execute `SYNC ACTIVE DIRECTORY`.
+                  <div className="takar-card px-5 py-12 text-center text-xs text-(--ink-muted)">
+                    Nenhuma estação encontrada para o filtro atual. Execute o coletor ou clique em
+                    &ldquo;Sincronizar AD&rdquo;.
                   </div>
                 ) : (
-                  <div className="overflow-x-auto border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                    <table className="w-full border-collapse text-left text-xs">
-                      <thead>
-                        <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-muted)]">
-                          <th className="px-3.5 py-2.5">Node / Tag</th>
-                          <th className="px-3.5 py-2.5">IPv4 / SO</th>
-                          <th className="px-3.5 py-2.5">OU / Setor</th>
-                          <th className="px-3.5 py-2.5">Sessão</th>
-                          <th className="px-3.5 py-2.5">State</th>
-                          <th className="px-3.5 py-2.5 text-right">CPU</th>
-                          <th className="px-3.5 py-2.5 text-right">RAM</th>
-                          <th className="px-3.5 py-2.5 text-right">Disk</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[var(--border-hairline)]">
-                        {filteredAssets.map((a) => {
-                          const st = STATUS_META[a.status];
-                          return (
-                            <tr
-                              key={a.id}
-                              onClick={() => void handleInspectAsset(a.id)}
-                              className="cursor-pointer transition hover:bg-[var(--bg-subtle)]"
-                            >
-                              <td className="whitespace-nowrap px-3.5 py-2.5">
-                                <div className="font-[family-name:var(--font-mono)] font-semibold text-[var(--ink-primary)]">
-                                  {a.hostname}
-                                </div>
-                                <div className="font-[family-name:var(--font-mono)] text-[10.5px] text-[var(--ink-muted)]">
-                                  {a.assetTag}
-                                </div>
-                              </td>
-                              <td className="whitespace-nowrap px-3.5 py-2.5 font-[family-name:var(--font-mono)]">
-                                <div className="text-[11.5px] text-[var(--ink-primary)]">
-                                  {a.ipAddress}
-                                </div>
-                                <div className="text-[10.5px] text-[var(--ink-muted)]">
-                                  {a.osName} {a.osVersion}
-                                </div>
-                              </td>
-                              <td className="px-3.5 py-2.5">
-                                <div className="text-[var(--ink-primary)]">{a.department}</div>
-                                <div className="font-[family-name:var(--font-mono)] text-[10.5px] text-[var(--ink-muted)]">
-                                  OU={shortOu(a.adOu)}
-                                </div>
-                              </td>
-                              <td className="whitespace-nowrap px-3.5 py-2.5 font-[family-name:var(--font-mono)] text-[11.5px] text-[var(--ink-secondary)]">
-                                {a.loggedUser}
-                              </td>
-                              <td className="whitespace-nowrap px-3.5 py-2.5">
-                                <span
-                                  className={`inline-flex items-center gap-1.5 border px-2 py-0.5 font-[family-name:var(--font-mono)] text-[10.5px] ${st.badge}`}
-                                >
-                                  <span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} />
-                                  <span>{st.label}</span>
-                                  {a.idleMinutes > 0 && <span>· {a.idleMinutes}m</span>}
-                                </span>
-                              </td>
-                              <td className="whitespace-nowrap px-3.5 py-2.5 text-right">
-                                <ResourceMeter value={a.cpuPercent} />
-                              </td>
-                              <td className="whitespace-nowrap px-3.5 py-2.5 text-right">
-                                <ResourceMeter value={a.ramPercent} warnAt={80} critAt={92} />
-                              </td>
-                              <td className="whitespace-nowrap px-3.5 py-2.5 text-right">
-                                <ResourceMeter value={a.diskPercent} />
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                  <div className="takar-card overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full border-collapse text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-(--border-subtle) text-[11px] font-medium text-(--ink-muted)">
+                            <th className="px-4 py-3 font-medium">Node / Patrimônio</th>
+                            <th className="px-4 py-3 font-medium">IP / Sistema</th>
+                            <th className="px-4 py-3 font-medium">Unidade / OU</th>
+                            <th className="px-4 py-3 font-medium">Sessão</th>
+                            <th className="px-4 py-3 font-medium">Status</th>
+                            <th className="px-4 py-3 text-right font-medium">CPU</th>
+                            <th className="px-4 py-3 text-right font-medium">RAM</th>
+                            <th className="px-4 py-3 text-right font-medium">Disco</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-(--border-subtle)">
+                          {filteredAssets.map((a) => {
+                            const st = STATUS_META[a.status];
+                            return (
+                              <tr
+                                key={a.id}
+                                onClick={() => void handleInspectAsset(a.id)}
+                                className="cursor-pointer transition hover:bg-(--bg-subtle)/70"
+                              >
+                                <td className="whitespace-nowrap px-4 py-3">
+                                  <div className="font-medium text-(--ink-primary)">
+                                    {a.hostname}
+                                  </div>
+                                  <div className="font-mono text-[10.5px] text-(--ink-muted)">
+                                    {a.assetTag}
+                                  </div>
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3">
+                                  <div className="font-mono text-[11.5px] text-(--ink-primary)">
+                                    {a.ipAddress}
+                                  </div>
+                                  <div className="text-[11px] text-(--ink-muted)">
+                                    {a.osName} {a.osVersion}
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3">
+                                  <div className="text-(--ink-primary)">{a.department}</div>
+                                  <div className="font-mono text-[10.5px] text-(--ink-muted)">
+                                    {shortOu(a.adOu)}
+                                  </div>
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3 text-(--ink-secondary)">
+                                  {a.loggedUser}
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3">
+                                  <span
+                                    className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-medium ${st.pill}`}
+                                  >
+                                    <span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} />
+                                    <span>{st.label}</span>
+                                    {a.idleMinutes > 0 && <span>· {a.idleMinutes}m</span>}
+                                  </span>
+                                </td>
+                                <td className="tabular whitespace-nowrap px-4 py-3 text-right font-medium">
+                                  <span
+                                    className={
+                                      a.cpuPercent >= 90
+                                        ? "text-red-600 dark:text-red-400"
+                                        : "text-(--ink-primary)"
+                                    }
+                                  >
+                                    {a.cpuPercent.toFixed(1)}%
+                                  </span>
+                                </td>
+                                <td className="tabular whitespace-nowrap px-4 py-3 text-right text-(--ink-secondary)">
+                                  {a.ramPercent.toFixed(1)}%
+                                </td>
+                                <td className="tabular whitespace-nowrap px-4 py-3 text-right text-(--ink-secondary)">
+                                  {a.diskPercent.toFixed(1)}%
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1456,15 +2004,15 @@ export default function InfraDeskConsolePage() {
 
             {/* TAB 3: SERVICE DESK & SLA */}
             {section === "tickets" && (
-              <div className="space-y-4">
+              <div className="space-y-3.5">
                 {isRequester && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 border border-[var(--border-hairline)] border-l-2 border-l-sky-500 bg-[var(--bg-surface)] px-4 py-3 text-xs">
+                  <div className="takar-mini-card flex flex-wrap items-center justify-between gap-3 p-4 text-xs">
                     <div>
-                      <div className="font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--accent-primary)]">
-                        PORTAL DO COLABORADOR // {currentUser.department}
+                      <div className="text-xs font-semibold text-(--ink-primary)">
+                        Portal do colaborador · {currentUser.department}
                       </div>
-                      <p className="mt-0.5 text-[var(--ink-secondary)]">
-                        Acompanhe em tempo real o status técnico e o SLA das solicitações abertas pela sua conta.
+                      <p className="mt-0.5 text-(--ink-secondary)">
+                        Acompanhe em tempo real o andamento técnico e o SLA das suas solicitações.
                       </p>
                     </div>
                     <button
@@ -1472,161 +2020,161 @@ export default function InfraDeskConsolePage() {
                         setCreateTicketAssetId(null);
                         setCreateTicketOpen(true);
                       }}
-                      className="inline-flex items-center gap-1.5 bg-[var(--accent-primary)] px-3 py-1.5 font-[family-name:var(--font-mono)] text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-[var(--accent-hover)]"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#171717] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#2d2d2d] dark:bg-white dark:text-[#171717]"
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      <span>Nova Solicitação</span>
+                      <span>Nova solicitação</span>
                     </button>
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3">
+                <div className="takar-mini-card flex flex-wrap items-center justify-between gap-2.5 p-3">
                   <div className="flex flex-1 flex-wrap items-center gap-2">
-                    <div className="relative min-w-[220px] max-w-sm flex-1">
-                      <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                    <div className="relative min-w-55 max-w-sm flex-1">
+                      <Search className="pointer-events-none absolute top-2.5 left-3 h-3.5 w-3.5 text-(--ink-muted)" />
                       <input
                         value={ticketSearch}
                         onChange={(e) => setTicketSearch(e.target.value)}
-                        placeholder="grep INC-xxxx, assunto, solicitante ou host..."
-                        className="w-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] py-1.5 pr-3 pl-8 font-[family-name:var(--font-mono)] text-xs outline-none focus:border-[var(--accent-primary)]"
+                        placeholder="Buscar protocolo, assunto, solicitante ou host..."
+                        className="w-full rounded-lg border border-(--border-hairline) bg-(--bg-subtle) py-1.5 pr-3 pl-8 text-xs outline-none transition focus:border-(--ink-primary) focus:bg-(--bg-surface)"
                       />
                     </div>
 
                     <select
                       value={ticketPriorityFilter}
                       onChange={(e) => setTicketPriorityFilter(e.target.value)}
-                      className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5 font-[family-name:var(--font-mono)] text-xs outline-none focus:border-[var(--accent-primary)]"
+                      className="rounded-lg border border-(--border-hairline) bg-(--bg-subtle) px-2.5 py-1.5 text-xs outline-none focus:border-(--ink-primary)"
                     >
-                      <option value="all">SEVERITY: ALL</option>
-                      <option value="critical">P1 · CRÍTICA (2h)</option>
-                      <option value="high">P2 · ALTA (8h)</option>
-                      <option value="medium">P3 · MÉDIA (24h)</option>
-                      <option value="low">P4 · BAIXA (48h)</option>
+                      <option value="all">Todas as prioridades</option>
+                      <option value="critical">P1 · Crítica (2h)</option>
+                      <option value="high">P2 · Alta (8h)</option>
+                      <option value="medium">P3 · Média (24h)</option>
+                      <option value="low">P4 · Baixa (48h)</option>
                     </select>
 
                     {ticketView === "table" && (
                       <select
                         value={ticketStatusFilter}
                         onChange={(e) => setTicketStatusFilter(e.target.value)}
-                        className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5 font-[family-name:var(--font-mono)] text-xs outline-none focus:border-[var(--accent-primary)]"
+                        className="rounded-lg border border-(--border-hairline) bg-(--bg-subtle) px-2.5 py-1.5 text-xs outline-none focus:border-(--ink-primary)"
                       >
-                        <option value="all">STAGE: ALL</option>
-                        <option value="open">OPEN</option>
-                        <option value="in_progress">IN_PROGRESS</option>
-                        <option value="waiting_user">WAITING</option>
-                        <option value="resolved">RESOLVED</option>
+                        <option value="all">Todos os status</option>
+                        <option value="open">Aberto</option>
+                        <option value="in_progress">Em atendimento</option>
+                        <option value="waiting_user">Aguardando</option>
+                        <option value="resolved">Resolvido</option>
                       </select>
                     )}
                   </div>
 
-                  <div className="inline-flex border border-[var(--border-hairline)] bg-[var(--bg-subtle)] font-[family-name:var(--font-mono)] text-[11px]">
+                  <div className="inline-flex rounded-lg border border-(--border-hairline) bg-(--bg-subtle) p-0.5 text-xs">
                     <button
                       onClick={() => setTicketView("table")}
-                      className={`px-3 py-1.5 ${
+                      className={`rounded-md px-3 py-1 font-medium transition ${
                         ticketView === "table"
-                          ? "bg-[var(--accent-primary)] font-semibold text-white"
-                          : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                          ? "bg-(--bg-surface) text-(--ink-primary) shadow-xs"
+                          : "text-(--ink-secondary) hover:text-(--ink-primary)"
                       }`}
                     >
-                      TABLE
+                      Lista
                     </button>
                     <button
                       onClick={() => setTicketView("kanban")}
-                      className={`border-l border-[var(--border-hairline)] px-3 py-1.5 ${
+                      className={`rounded-md px-3 py-1 font-medium transition ${
                         ticketView === "kanban"
-                          ? "bg-[var(--accent-primary)] font-semibold text-white"
-                          : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                          ? "bg-(--bg-surface) text-(--ink-primary) shadow-xs"
+                          : "text-(--ink-secondary) hover:text-(--ink-primary)"
                       }`}
                     >
-                      BOARD
+                      Quadro
                     </button>
                   </div>
                 </div>
 
                 {filteredTickets.length === 0 ? (
-                  <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-12 text-center font-[family-name:var(--font-mono)] text-xs text-[var(--ink-muted)]">
+                  <div className="takar-card px-5 py-12 text-center text-xs text-(--ink-muted)">
                     {isRequester
-                      ? "[QUEUE_EMPTY] Você não possui chamados registrados no momento."
-                      : "[QUEUE_EMPTY] Nenhum incidente encontrado para os parâmetros selecionados."}
+                      ? "Você não possui chamados registrados no momento."
+                      : "Nenhum incidente encontrado para os filtros selecionados."}
                   </div>
                 ) : ticketView === "table" ? (
-                  <div className="overflow-x-auto border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                    <table className="w-full border-collapse text-left text-xs">
-                      <thead>
-                        <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-muted)]">
-                          <th className="px-3.5 py-2.5">Protocolo</th>
-                          <th className="px-3.5 py-2.5">Incidente / Solicitante</th>
-                          <th className="px-3.5 py-2.5">Node</th>
-                          <th className="px-3.5 py-2.5">Severidade</th>
-                          <th className="px-3.5 py-2.5">Stage</th>
-                          <th className="px-3.5 py-2.5">Owner</th>
-                          <th className="px-3.5 py-2.5 text-right">SLA Timer</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[var(--border-hairline)]">
-                        {filteredTickets.map((t) => {
-                          const sla = SLA_STYLE[t.slaState];
-                          const prio = PRIORITY_META[t.priority];
-                          return (
-                            <tr
-                              key={t.id}
-                              onClick={() => void handleInspectTicket(t.id)}
-                              className="cursor-pointer transition hover:bg-[var(--bg-subtle)]"
-                            >
-                              <td className="whitespace-nowrap px-3.5 py-2.5 font-[family-name:var(--font-mono)] font-medium text-[var(--accent-primary)]">
-                                {t.code}
-                              </td>
-                              <td className="px-3.5 py-2.5">
-                                <div className="font-medium text-[var(--ink-primary)]">
-                                  {t.title}
-                                </div>
-                                <div className="text-[11px] text-[var(--ink-muted)]">
-                                  {t.requesterName} · {t.requesterDepartment}
-                                </div>
-                              </td>
-                              <td className="whitespace-nowrap px-3.5 py-2.5 font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-secondary)]">
-                                {t.assetHostname || "—"}
-                              </td>
-                              <td className="whitespace-nowrap px-3.5 py-2.5">
-                                <span
-                                  className={`border px-2 py-0.5 font-[family-name:var(--font-mono)] text-[10.5px] ${prio.cls}`}
-                                >
-                                  {prio.label}
-                                </span>
-                              </td>
-                              <td className="whitespace-nowrap px-3.5 py-2.5 font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-secondary)]">
-                                {STATUS_LABEL[t.status]}
-                              </td>
-                              <td className="whitespace-nowrap px-3.5 py-2.5 text-[var(--ink-secondary)]">
-                                {t.assigneeName || "QUEUE_N1"}
-                              </td>
-                              <td className="whitespace-nowrap px-3.5 py-2.5 text-right">
-                                <span
-                                  className={`tabular inline-block border px-2 py-0.5 font-[family-name:var(--font-mono)] text-[10.5px] ${sla.badge}`}
-                                >
-                                  {sla.label} · {formatMinutes(t.slaRemainingMinutes)}
-                                </span>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                  <div className="takar-card overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full border-collapse text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-(--border-subtle) text-[11px] font-medium text-(--ink-muted)">
+                            <th className="px-4 py-3 font-medium">Protocolo</th>
+                            <th className="px-4 py-3 font-medium">Incidente / Solicitante</th>
+                            <th className="px-4 py-3 font-medium">Node</th>
+                            <th className="px-4 py-3 font-medium">Prioridade</th>
+                            <th className="px-4 py-3 font-medium">Status</th>
+                            <th className="px-4 py-3 font-medium">Responsável</th>
+                            <th className="px-4 py-3 text-right font-medium">SLA</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-(--border-subtle)">
+                          {filteredTickets.map((t) => {
+                            const sla = SLA_STYLE[t.slaState];
+                            const prio = PRIORITY_META[t.priority];
+                            return (
+                              <tr
+                                key={t.id}
+                                onClick={() => void handleInspectTicket(t.id)}
+                                className="cursor-pointer transition hover:bg-(--bg-subtle)/70"
+                              >
+                                <td className="whitespace-nowrap px-4 py-3 font-mono font-medium text-[#4e82b4]">
+                                  {t.code}
+                                </td>
+                                <td className="px-4 py-3">
+                                  <div className="font-medium text-(--ink-primary)">
+                                    {t.title}
+                                  </div>
+                                  <div className="text-[11px] text-(--ink-muted)">
+                                    {t.requesterName} · {t.requesterDepartment}
+                                  </div>
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-(--ink-secondary)">
+                                  {t.assetHostname || "—"}
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3">
+                                  <span
+                                    className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] ${prio.cls}`}
+                                  >
+                                    <span className={`h-1.5 w-1.5 rounded-full ${prio.dot}`} />
+                                    {prio.label}
+                                  </span>
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3 text-(--ink-secondary)">
+                                  {STATUS_LABEL[t.status]}
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3 text-(--ink-secondary)">
+                                  {t.assigneeName || "Triagem N1"}
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3 text-right">
+                                  <span
+                                    className={`tabular inline-block rounded-md px-2 py-0.5 text-[11px] ${sla.badge}`}
+                                  >
+                                    {sla.label} · {formatMinutes(t.slaRemainingMinutes)}
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 ) : (
-                  <div className="grid gap-4 lg:grid-cols-4">
+                  <div className="grid gap-3.5 lg:grid-cols-4">
                     {KANBAN_COLUMNS.map((col) => {
                       const colTickets = filteredTickets.filter((t) => t.status === col.status);
                       return (
-                        <div
-                          key={col.status}
-                          className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3"
-                        >
-                          <div className="mb-3 flex items-center justify-between border-b border-[var(--border-hairline)] pb-2 font-[family-name:var(--font-mono)] text-[11px]">
-                            <span className="font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
-                              {col.code} // {col.title}
+                        <div key={col.status} className="takar-card p-3.5">
+                          <div className="mb-3 flex items-center justify-between">
+                            <span className="text-xs font-semibold text-(--ink-primary)">
+                              {col.title}
                             </span>
-                            <span className="tabular border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 text-[var(--ink-muted)]">
+                            <span className="tabular rounded-md bg-(--bg-subtle) px-1.5 py-0.5 text-[11px] font-medium text-(--ink-secondary)">
                               {colTickets.length}
                             </span>
                           </div>
@@ -1639,22 +2187,32 @@ export default function InfraDeskConsolePage() {
                                 <div
                                   key={t.id}
                                   onClick={() => void handleInspectTicket(t.id)}
-                                  className={`cursor-pointer border border-[var(--border-hairline)] border-l-2 ${prio.bar} bg-[var(--bg-subtle)] p-3 transition hover:border-[var(--border-strong)]`}
+                                  className={`cursor-pointer rounded-xl border p-3 transition hover:border-(--border-strong) ${
+                                    t.priority === "critical"
+                                      ? "border-(--anomaly-border) bg-(--anomaly-bg)"
+                                      : "border-(--border-hairline) bg-(--bg-subtle)/60"
+                                  }`}
                                 >
-                                  <div className="flex items-center justify-between font-[family-name:var(--font-mono)] text-[10.5px]">
-                                    <span className="font-semibold text-[var(--accent-primary)]">
+                                  <div className="flex items-center justify-between text-[11px]">
+                                    <span className="font-mono font-medium text-[#4e82b4]">
                                       {t.code}
                                     </span>
-                                    <span className={sla.text}>
-                                      {sla.label} {formatMinutes(t.slaRemainingMinutes)}
+                                    <span className={`tabular ${sla.text}`}>
+                                      {formatMinutes(t.slaRemainingMinutes)}
                                     </span>
                                   </div>
-                                  <p className="mt-1.5 line-clamp-2 text-xs font-medium text-[var(--ink-primary)]">
+                                  <p className="mt-1.5 line-clamp-2 text-xs font-medium text-(--ink-primary)">
                                     {t.title}
                                   </p>
-                                  <div className="mt-2.5 flex items-center justify-between font-[family-name:var(--font-mono)] text-[10px] text-[var(--ink-muted)]">
-                                    <span>{prio.label}</span>
-                                    <span>{t.assetHostname || t.assigneeName || "N1"}</span>
+                                  <div className="mt-2.5 flex items-center justify-between text-[11px]">
+                                    <span
+                                      className={`rounded px-1.5 py-0.5 text-[10.5px] ${prio.cls}`}
+                                    >
+                                      {prio.label}
+                                    </span>
+                                    <span className="truncate pl-2 text-(--ink-muted)">
+                                      {t.assetHostname || t.assigneeName || "N1"}
+                                    </span>
                                   </div>
                                 </div>
                               );
@@ -1670,238 +2228,221 @@ export default function InfraDeskConsolePage() {
 
             {/* TAB 4: IAM & USERS MANAGEMENT (ADMIN ONLY) */}
             {section === "users" && isAdmin && (
-              <div className="space-y-4">
+              <div className="space-y-3.5">
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <div className="border border-[var(--border-hairline)] border-t-2 border-t-sky-500 bg-[var(--bg-surface)] p-3.5">
-                    <div className="font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-muted)]">
-                      IAM_IDENTITIES
-                    </div>
-                    <div className="tabular mt-1 font-[family-name:var(--font-mono)] text-2xl font-semibold">
+                  <div className="takar-mini-card p-3.5">
+                    <div className="text-[11px] text-(--ink-muted)">Total de usuários</div>
+                    <div className="tabular mt-1.5 text-xl font-semibold tracking-[-0.02em]">
                       {users.length}
                     </div>
-                    <div className="mt-1 font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-muted)]">
-                      CONTAS PROVISIONADAS
-                    </div>
                   </div>
-
-                  <div className="border border-[var(--border-hairline)] border-t-2 border-t-emerald-500 bg-[var(--bg-surface)] p-3.5">
-                    <div className="font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-muted)]">
-                      ACTIVE_TOKENS
-                    </div>
-                    <div className="tabular mt-1 font-[family-name:var(--font-mono)] text-2xl font-semibold">
+                  <div className="takar-mini-card p-3.5">
+                    <div className="text-[11px] text-(--ink-muted)">Contas ativas</div>
+                    <div className="tabular mt-1.5 text-xl font-semibold tracking-[-0.02em]">
                       {users.filter((u) => u.active).length}
-                    </div>
-                    <div className="mt-1 font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-muted)]">
-                      {users.filter((u) => !u.active).length} REVOGADAS
+                      <span className="ml-1 text-[11px] font-normal text-(--ink-muted)">
+                        / {users.length}
+                      </span>
                     </div>
                   </div>
-
-                  <div className="border border-[var(--border-hairline)] border-t-2 border-t-indigo-500 bg-[var(--bg-surface)] p-3.5">
-                    <div className="font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-muted)]">
-                      PRIVILEGED_OPS
-                    </div>
-                    <div className="tabular mt-1 font-[family-name:var(--font-mono)] text-2xl font-semibold">
+                  <div className="takar-mini-card p-3.5">
+                    <div className="text-[11px] text-(--ink-muted)">Operação TI</div>
+                    <div className="tabular mt-1.5 text-xl font-semibold tracking-[-0.02em]">
                       {users.filter((u) => u.role === "admin" || u.role === "technician").length}
                     </div>
-                    <div className="mt-1 font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-muted)]">
-                      ROOT + NOC TECH N2
-                    </div>
                   </div>
-
-                  <div className="border border-[var(--border-hairline)] border-t-2 border-t-amber-500 bg-[var(--bg-surface)] p-3.5">
-                    <div className="font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-muted)]">
-                      PORTAL_AND_AUDIT
-                    </div>
-                    <div className="tabular mt-1 font-[family-name:var(--font-mono)] text-2xl font-semibold">
+                  <div className="takar-mini-card p-3.5">
+                    <div className="text-[11px] text-(--ink-muted)">Portal &amp; auditoria</div>
+                    <div className="tabular mt-1.5 text-xl font-semibold tracking-[-0.02em]">
                       {users.filter((u) => u.role === "requester" || u.role === "viewer").length}
-                    </div>
-                    <div className="mt-1 font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-muted)]">
-                      SOLICITANTES &amp; RO
                     </div>
                   </div>
                 </div>
 
-                {/* IAM Controls Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3">
+                <div className="takar-mini-card flex flex-wrap items-center justify-between gap-2.5 p-3">
                   <div className="flex flex-1 flex-wrap items-center gap-2">
-                    <div className="relative min-w-[240px] max-w-sm flex-1">
-                      <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                    <div className="relative min-w-60 max-w-sm flex-1">
+                      <Search className="pointer-events-none absolute top-2.5 left-3 h-3.5 w-3.5 text-(--ink-muted)" />
                       <input
                         value={userSearch}
                         onChange={(e) => setUserSearch(e.target.value)}
-                        placeholder="grep usuário, e-mail, setor ou cargo..."
-                        className="w-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] py-1.5 pr-3 pl-8 font-[family-name:var(--font-mono)] text-xs outline-none focus:border-[var(--accent-primary)]"
+                        placeholder="Buscar usuário, e-mail, setor ou cargo..."
+                        className="w-full rounded-lg border border-(--border-hairline) bg-(--bg-subtle) py-1.5 pr-3 pl-8 text-xs outline-none transition focus:border-(--ink-primary) focus:bg-(--bg-surface)"
                       />
                     </div>
 
                     <select
                       value={userRoleFilter}
                       onChange={(e) => setUserRoleFilter(e.target.value)}
-                      className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5 font-[family-name:var(--font-mono)] text-xs outline-none focus:border-[var(--accent-primary)]"
+                      className="rounded-lg border border-(--border-hairline) bg-(--bg-subtle) px-2.5 py-1.5 text-xs outline-none focus:border-(--ink-primary)"
                     >
-                      <option value="all">RBAC_ROLE: ALL</option>
-                      <option value="admin">ROOT / ADMIN</option>
-                      <option value="technician">NOC / TECH N2</option>
-                      <option value="requester">REQUESTER</option>
-                      <option value="viewer">AUDIT / RO</option>
+                      <option value="all">Todos os perfis</option>
+                      <option value="admin">Admin</option>
+                      <option value="technician">Técnico N2</option>
+                      <option value="requester">Solicitante</option>
+                      <option value="viewer">Auditoria</option>
                     </select>
 
                     <select
                       value={userActiveFilter}
                       onChange={(e) => setUserActiveFilter(e.target.value)}
-                      className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5 font-[family-name:var(--font-mono)] text-xs outline-none focus:border-[var(--accent-primary)]"
+                      className="rounded-lg border border-(--border-hairline) bg-(--bg-subtle) px-2.5 py-1.5 text-xs outline-none focus:border-(--ink-primary)"
                     >
-                      <option value="all">STATE: ALL</option>
-                      <option value="active">ACTIVE</option>
-                      <option value="inactive">REVOKED</option>
+                      <option value="all">Todos os estados</option>
+                      <option value="active">Ativos</option>
+                      <option value="inactive">Inativos</option>
                     </select>
                   </div>
 
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => setDbResetModalOpen(true)}
-                      className="inline-flex items-center gap-1.5 border border-red-500/40 bg-red-500/10 px-3 py-1.5 font-[family-name:var(--font-mono)] text-xs font-medium text-red-600 transition hover:bg-red-600 hover:text-white dark:text-red-400"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-600 hover:text-white dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-400"
                     >
                       <Database className="h-3.5 w-3.5" />
-                      <span>RESET DB</span>
+                      <span>Resetar banco</span>
                     </button>
 
                     <button
                       onClick={() => setUserFormModalState({ open: true, editingUser: null })}
-                      className="inline-flex items-center gap-1.5 bg-[var(--accent-primary)] px-3 py-1.5 font-[family-name:var(--font-mono)] text-xs font-semibold uppercase tracking-wider text-white hover:bg-[var(--accent-hover)]"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#171717] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#2d2d2d] dark:bg-white dark:text-[#171717]"
                     >
                       <UserPlus className="h-3.5 w-3.5" />
-                      <span>Provisionar Usuário</span>
+                      <span>Novo usuário</span>
                     </button>
                   </div>
                 </div>
 
-                {/* IAM Table */}
-                <div className="overflow-x-auto border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                  <table className="w-full border-collapse text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-muted)]">
-                        <th className="px-3.5 py-2.5">Identidade / Cargo</th>
-                        <th className="px-3.5 py-2.5">E-mail</th>
-                        <th className="px-3.5 py-2.5">Unidade / Setor</th>
-                        <th className="px-3.5 py-2.5">RBAC Role</th>
-                        <th className="px-3.5 py-2.5">Estado</th>
-                        <th className="px-3.5 py-2.5">Última Sessão</th>
-                        <th className="px-3.5 py-2.5 text-right">Operações</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--border-hairline)]">
-                      {filteredUsers.map((u) => {
-                        const isSelf = u.id === currentUser.id;
-                        const roleMeta = ROLE_META[u.role];
-                        return (
-                          <tr key={u.id} className="transition hover:bg-[var(--bg-subtle)]">
-                            <td className="px-3.5 py-2.5">
-                              <div className="font-medium text-[var(--ink-primary)]">
-                                {u.name}
-                                {isSelf && (
-                                  <span className="ml-1.5 border border-sky-500/30 bg-sky-500/10 px-1 py-0.2 font-[family-name:var(--font-mono)] text-[9.5px] text-sky-500">
-                                    CURRENT
-                                  </span>
-                                )}
-                              </div>
-                              {u.jobTitle && (
-                                <div className="text-[11px] text-[var(--ink-muted)]">
-                                  {u.jobTitle}
+                <div className="takar-card overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-(--border-subtle) text-[11px] font-medium text-(--ink-muted)">
+                          <th className="px-4 py-3 font-medium">Usuário</th>
+                          <th className="px-4 py-3 font-medium">E-mail</th>
+                          <th className="px-4 py-3 font-medium">Setor</th>
+                          <th className="px-4 py-3 font-medium">Perfil</th>
+                          <th className="px-4 py-3 font-medium">Status</th>
+                          <th className="px-4 py-3 font-medium">Último acesso</th>
+                          <th className="px-4 py-3 text-right font-medium">Ações</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-(--border-subtle)">
+                        {filteredUsers.map((u) => {
+                          const isSelf = u.id === currentUser.id;
+                          const roleMeta = ROLE_META[u.role];
+                          return (
+                            <tr key={u.id} className="transition hover:bg-(--bg-subtle)/70">
+                              <td className="px-4 py-3">
+                                <div className="font-medium text-(--ink-primary)">
+                                  {u.name}
+                                  {isSelf && (
+                                    <span className="ml-1.5 rounded bg-(--bg-subtle) px-1.5 py-0.5 text-[10px] font-medium text-(--ink-secondary)">
+                                      Você
+                                    </span>
+                                  )}
                                 </div>
-                              )}
-                            </td>
-                            <td className="whitespace-nowrap px-3.5 py-2.5 font-[family-name:var(--font-mono)] text-[11.5px] text-[var(--ink-secondary)]">
-                              {u.email}
-                            </td>
-                            <td className="px-3.5 py-2.5 text-[var(--ink-secondary)]">
-                              {u.department}
-                            </td>
-                            <td className="whitespace-nowrap px-3.5 py-2.5">
-                              <span
-                                className={`border px-2 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-medium ${roleMeta.cls}`}
-                              >
-                                {roleMeta.tag}
-                              </span>
-                            </td>
-                            <td className="whitespace-nowrap px-3.5 py-2.5 font-[family-name:var(--font-mono)] text-[11px]">
-                              <span className="inline-flex items-center gap-1.5">
-                                <span
-                                  className={`h-1.5 w-1.5 rounded-full ${
-                                    u.active ? "bg-emerald-500" : "bg-red-500"
-                                  }`}
-                                />
-                                <span
-                                  className={
-                                    u.active
-                                      ? "text-emerald-600 dark:text-emerald-400"
-                                      : "text-red-500"
-                                  }
-                                >
-                                  {u.active ? "ACTIVE" : "REVOKED"}
-                                </span>
-                              </span>
-                            </td>
-                            <td className="tabular whitespace-nowrap px-3.5 py-2.5 font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-muted)]">
-                              {u.lastLoginAt
-                                ? new Date(u.lastLoginAt).toLocaleString("pt-BR", {
-                                    dateStyle: "short",
-                                    timeStyle: "short",
-                                  })
-                                : "NEVER"}
-                            </td>
-                            <td className="whitespace-nowrap px-3.5 py-2.5 text-right font-[family-name:var(--font-mono)] text-[11px]">
-                              <div className="inline-flex items-center gap-2">
-                                <button
-                                  onClick={() =>
-                                    setUserFormModalState({ open: true, editingUser: u })
-                                  }
-                                  className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
-                                >
-                                  EDIT
-                                </button>
-                                <button
-                                  onClick={() => setResetPasswordTarget(u)}
-                                  className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
-                                >
-                                  KEY
-                                </button>
-                                {!isSelf && (
-                                  <>
-                                    <button
-                                      onClick={() => void handleToggleUserActive(u)}
-                                      className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
-                                    >
-                                      {u.active ? "REVOKE" : "ENABLE"}
-                                    </button>
-                                    <button
-                                      onClick={() => void handleDeleteUser(u)}
-                                      className="border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-red-500 hover:bg-red-600 hover:text-white"
-                                    >
-                                      DEL
-                                    </button>
-                                  </>
+                                {u.jobTitle && (
+                                  <div className="text-[11px] text-(--ink-muted)">
+                                    {u.jobTitle}
+                                  </div>
                                 )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                              </td>
+                              <td className="whitespace-nowrap px-4 py-3 text-(--ink-secondary)">
+                                {u.email}
+                              </td>
+                              <td className="px-4 py-3 text-(--ink-secondary)">
+                                {u.department}
+                              </td>
+                              <td className="whitespace-nowrap px-4 py-3">
+                                <span
+                                  className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${roleMeta.cls}`}
+                                >
+                                  {roleMeta.label}
+                                </span>
+                              </td>
+                              <td className="whitespace-nowrap px-4 py-3">
+                                <span
+                                  className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                                    u.active
+                                      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
+                                      : "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400"
+                                  }`}
+                                >
+                                  <span
+                                    className={`h-1.5 w-1.5 rounded-full ${
+                                      u.active ? "bg-emerald-500" : "bg-red-500"
+                                    }`}
+                                  />
+                                  {u.active ? "Ativo" : "Inativo"}
+                                </span>
+                              </td>
+                              <td className="tabular whitespace-nowrap px-4 py-3 text-[11px] text-(--ink-muted)">
+                                {u.lastLoginAt
+                                  ? new Date(u.lastLoginAt).toLocaleString("pt-BR", {
+                                      dateStyle: "short",
+                                      timeStyle: "short",
+                                    })
+                                  : "Nunca"}
+                              </td>
+                              <td className="whitespace-nowrap px-4 py-3 text-right">
+                                <div className="inline-flex items-center gap-1.5 text-[11px]">
+                                  <button
+                                    onClick={() =>
+                                      setUserFormModalState({ open: true, editingUser: u })
+                                    }
+                                    className="rounded-md border border-(--border-hairline) bg-(--bg-surface) px-2 py-1 font-medium text-(--ink-secondary) hover:border-(--border-strong) hover:text-(--ink-primary)"
+                                  >
+                                    Editar
+                                  </button>
+                                  <button
+                                    onClick={() => setResetPasswordTarget(u)}
+                                    className="rounded-md border border-(--border-hairline) bg-(--bg-surface) px-2 py-1 font-medium text-(--ink-secondary) hover:border-(--border-strong) hover:text-(--ink-primary)"
+                                  >
+                                    Senha
+                                  </button>
+                                  {!isSelf && (
+                                    <>
+                                      <button
+                                        onClick={() => void handleToggleUserActive(u)}
+                                        className="rounded-md border border-(--border-hairline) bg-(--bg-surface) px-2 py-1 font-medium text-(--ink-secondary) hover:border-(--border-strong) hover:text-(--ink-primary)"
+                                      >
+                                        {u.active ? "Bloquear" : "Ativar"}
+                                      </button>
+                                      <button
+                                        onClick={() => void handleDeleteUser(u)}
+                                        className="rounded-md bg-red-50 px-2 py-1 font-medium text-red-600 hover:bg-red-600 hover:text-white dark:bg-red-500/15 dark:text-red-400"
+                                      >
+                                        Excluir
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
             )}
 
-            {/* TAB 5: GOVERNANCE, SYSLOG & CLI COLLECTORS */}
+            {/* TAB 5: GOVERNANCE, AUDIT LOGS & CLI COLLECTORS */}
             {section === "governance" && !isRequester && (
-              <div className="space-y-5">
-                <div className="grid gap-4 lg:grid-cols-2">
-                  <div className="border border-slate-800 bg-[#070b12] p-4 text-slate-200">
-                    <div className="flex items-center justify-between font-[family-name:var(--font-mono)] text-[11px]">
-                      <span className="font-semibold text-sky-400">
-                        AGENT_CLI // NODE.JS (WIN32 &amp; LINUX)
-                      </span>
+              <div className="space-y-4">
+                <div className="grid gap-3.5 lg:grid-cols-2">
+                  <div className="takar-card p-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="text-[13px] font-semibold text-(--ink-primary)">
+                          Agente Node.js (Windows &amp; Linux)
+                        </h3>
+                        <p className="text-[11px] text-(--ink-muted)">
+                          Coleta local de telemetria de CPU, RAM, disco e processos
+                        </p>
+                      </div>
                       <button
                         onClick={() =>
                           void copyCommand(
@@ -1909,31 +2450,36 @@ export default function InfraDeskConsolePage() {
                             'npm --prefix agent run collect:once -- --url "http://localhost:3333" --ou "OU=Engenharia,DC=corp,DC=local"'
                           )
                         }
-                        className="inline-flex items-center gap-1 border border-slate-800 bg-slate-900 px-2 py-0.5 text-slate-300 hover:text-white"
+                        className="inline-flex items-center gap-1 rounded-lg border border-(--border-hairline) bg-(--bg-subtle) px-2.5 py-1 text-[11px] font-medium text-(--ink-secondary) hover:text-(--ink-primary)"
                       >
                         {copiedCmd === "node-agent" ? (
                           <>
-                            <Check className="h-3 w-3 text-emerald-400" /> COPIED
+                            <Check className="h-3 w-3 text-emerald-500" /> Copiado
                           </>
                         ) : (
                           <>
-                            <Copy className="h-3 w-3" /> COPY
+                            <Copy className="h-3 w-3" /> Copiar
                           </>
                         )}
                       </button>
                     </div>
-                    <pre className="mt-3 overflow-x-auto border border-slate-800/90 bg-[#0b111d] p-3 font-[family-name:var(--font-mono)] text-[11.5px] text-emerald-400">
+                    <pre className="mt-3 overflow-x-auto rounded-xl bg-[#171717] p-3.5 font-mono text-[11.5px] text-neutral-100">
                       {`$ npm --prefix agent run collect:once -- \\
     --url "http://localhost:3333" \\
     --key "idk_live_agent_9f8e7d6c5b4a"`}
                     </pre>
                   </div>
 
-                  <div className="border border-slate-800 bg-[#070b12] p-4 text-slate-200">
-                    <div className="flex items-center justify-between font-[family-name:var(--font-mono)] text-[11px]">
-                      <span className="font-semibold text-sky-400">
-                        AD_DISCOVERY // WINRM &amp; CIM (POWERSHELL)
-                      </span>
+                  <div className="takar-card p-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="text-[13px] font-semibold text-(--ink-primary)">
+                          Descoberta Active Directory (PowerShell / WinRM)
+                        </h3>
+                        <p className="text-[11px] text-(--ink-muted)">
+                          Sincronização em lote de estações via LDAP e CIM
+                        </p>
+                      </div>
                       <button
                         onClick={() =>
                           void copyCommand(
@@ -1941,20 +2487,20 @@ export default function InfraDeskConsolePage() {
                             '.\\agent\\scripts\\Collect-ADEndpoints.ps1 -ApiUrl "http://localhost:3333" -SearchBaseOU "OU=Workstations,DC=corp,DC=local"'
                           )
                         }
-                        className="inline-flex items-center gap-1 border border-slate-800 bg-slate-900 px-2 py-0.5 text-slate-300 hover:text-white"
+                        className="inline-flex items-center gap-1 rounded-lg border border-(--border-hairline) bg-(--bg-subtle) px-2.5 py-1 text-[11px] font-medium text-(--ink-secondary) hover:text-(--ink-primary)"
                       >
                         {copiedCmd === "ps-agent" ? (
                           <>
-                            <Check className="h-3 w-3 text-emerald-400" /> COPIED
+                            <Check className="h-3 w-3 text-emerald-500" /> Copiado
                           </>
                         ) : (
                           <>
-                            <Copy className="h-3 w-3" /> COPY
+                            <Copy className="h-3 w-3" /> Copiar
                           </>
                         )}
                       </button>
                     </div>
-                    <pre className="mt-3 overflow-x-auto border border-slate-800/90 bg-[#0b111d] p-3 font-[family-name:var(--font-mono)] text-[11.5px] text-sky-300">
+                    <pre className="mt-3 overflow-x-auto rounded-xl bg-[#171717] p-3.5 font-mono text-[11.5px] text-neutral-100">
                       {`PS> .\\agent\\scripts\\Collect-ADEndpoints.ps1 \`
       -ApiUrl "http://localhost:3333" \`
       -SearchBaseOU "OU=Workstations,DC=corp,DC=local"`}
@@ -1962,44 +2508,52 @@ export default function InfraDeskConsolePage() {
                   </div>
                 </div>
 
-                <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                  <div className="flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-2.5 font-[family-name:var(--font-mono)] text-[11px]">
-                    <div className="flex items-center gap-2 font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
-                      <ShieldAlert className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                      <span>SECURITY_AUDIT_LOG // {auditLogs.length} EVENTOS REGISTRADOS</span>
+                {/* Full Audit Log Table */}
+                <div className="takar-card overflow-hidden">
+                  <div className="flex items-center justify-between border-b border-(--border-subtle) px-4 py-3.5">
+                    <div className="flex items-center gap-2">
+                      <ShieldAlert className="h-4 w-4 text-(--ink-secondary)" />
+                      <h2 className="text-[13px] font-semibold text-(--ink-primary)">
+                        Trilha de auditoria
+                      </h2>
+                      <span className="tabular rounded-md bg-(--bg-subtle) px-1.5 py-0.5 text-[11px] font-medium text-(--ink-secondary)">
+                        {auditLogs.length} eventos
+                      </span>
                     </div>
-                    <span className="text-[var(--ink-muted)]">RETENTION: SQLITE_WAL</span>
                   </div>
-
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse text-left text-xs">
                       <thead>
-                        <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-muted)]">
-                          <th className="px-3.5 py-2">Timestamp</th>
-                          <th className="px-3.5 py-2">Actor</th>
-                          <th className="px-3.5 py-2">Role</th>
-                          <th className="px-3.5 py-2">Event Code</th>
-                          <th className="px-3.5 py-2">Payload / Summary</th>
+                        <tr className="border-b border-(--border-subtle) text-[11px] font-medium text-(--ink-muted)">
+                          <th className="px-4 py-2.5 font-medium">Data / Hora</th>
+                          <th className="px-4 py-2.5 font-medium">Operador</th>
+                          <th className="px-4 py-2.5 font-medium">Evento</th>
+                          <th className="px-4 py-2.5 font-medium">Descrição</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[var(--border-hairline)]">
+                      <tbody className="divide-y divide-(--border-subtle)">
                         {auditLogs.map((l) => (
-                          <tr key={l.id} className="hover:bg-[var(--bg-subtle)]">
-                            <td className="tabular whitespace-nowrap px-3.5 py-2 font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-muted)]">
-                              {new Date(l.createdAt).toLocaleString("pt-BR")}
+                          <tr key={l.id} className="hover:bg-(--bg-subtle)/60">
+                            <td className="tabular whitespace-nowrap px-4 py-2.5 text-[11px] text-(--ink-muted)">
+                              {new Date(l.createdAt).toLocaleString("pt-BR", {
+                                dateStyle: "short",
+                                timeStyle: "medium",
+                              })}
                             </td>
-                            <td className="whitespace-nowrap px-3.5 py-2 font-medium text-[var(--ink-primary)]">
-                              {l.actorName}
+                            <td className="whitespace-nowrap px-4 py-2.5">
+                              <span className="font-medium text-(--ink-primary)">
+                                {l.actorName}
+                              </span>{" "}
+                              <span className="text-[11px] text-(--ink-muted)">
+                                ({l.actorRole})
+                              </span>
                             </td>
-                            <td className="whitespace-nowrap px-3.5 py-2 font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-secondary)]">
-                              {l.actorRole}
-                            </td>
-                            <td className="whitespace-nowrap px-3.5 py-2">
-                              <span className="border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-[10.5px] text-sky-600 dark:text-sky-400">
+                            <td className="whitespace-nowrap px-4 py-2.5">
+                              <span className="rounded-md bg-(--bg-subtle) px-2 py-0.5 font-mono text-[10.5px] font-medium text-(--ink-primary)">
                                 {l.action}
                               </span>
                             </td>
-                            <td className="px-3.5 py-2 text-[var(--ink-secondary)]">{l.summary}</td>
+                            <td className="px-4 py-2.5 text-(--ink-secondary)">{l.summary}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -2009,22 +2563,22 @@ export default function InfraDeskConsolePage() {
               </div>
             )}
           </main>
-        </div>
 
-        {/* Bottom Technical Telemetry Footer Strip */}
-        <footer className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-1.5 font-[family-name:var(--font-mono)] text-[10.5px] text-[var(--ink-muted)]">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-4">
-              <span>ENGINE: FASTIFY_v5 + SQLITE_WAL</span>
-              <span className="hidden sm:inline">PROMETHEUS: /metrics</span>
-              <span className="hidden md:inline">RBAC_SCOPE: {currentUser.role.toUpperCase()}</span>
+          {/* Subtle Minimal Footer */}
+          <footer className="border-t border-(--border-hairline) bg-(--bg-surface) px-5 py-2 text-[11px] text-(--ink-muted)">
+            <div className="mx-auto flex max-w-380 flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <span>InfraDesk v2.1</span>
+                <span className="hidden sm:inline">· Fastify + SQLite WAL</span>
+                <span className="hidden md:inline">· Perfil {ROLE_META[currentUser.role].label}</span>
+              </div>
+              <div className="tabular flex items-center gap-3">
+                <span>{assets.length} estações</span>
+                <span>· {activeMyTicketsCount} chamados ativos</span>
+              </div>
             </div>
-            <div className="tabular flex items-center gap-4">
-              <span>NODES: {assets.length}</span>
-              <span>ACTIVE_TICKETS: {activeMyTicketsCount}</span>
-            </div>
-          </div>
-        </footer>
+          </footer>
+        </div>
       </div>
 
       {/* Slide-Over Drawers & Modals */}
@@ -2055,7 +2609,7 @@ export default function InfraDeskConsolePage() {
           onSubmit={async (payload) => {
             const created = await apiClient.createTicket(payload);
             await refreshAll();
-            setNotice({ tone: "normal", text: `[ITSM] Protocolo ${created.code} registrado.` });
+            setNotice({ tone: "normal", text: `Chamado ${created.code} registrado com sucesso.` });
           }}
         />
       )}
@@ -2097,7 +2651,7 @@ export default function InfraDeskConsolePage() {
             await refreshAll();
             setNotice({
               tone: "normal",
-              text: `[IAM] Conta ${created.email} (${created.role}) provisionada.`,
+              text: `Usuário ${created.email} (${ROLE_META[created.role].label}) criado.`,
             });
           }}
           onUpdate={async (id, patch) => {
@@ -2106,7 +2660,7 @@ export default function InfraDeskConsolePage() {
               setCurrentUser(updated);
             }
             await refreshAll();
-            setNotice({ tone: "normal", text: `[IAM] Cadastro de ${updated.email} atualizado.` });
+            setNotice({ tone: "normal", text: `Cadastro de ${updated.email} atualizado.` });
           }}
         />
       )}
@@ -2119,7 +2673,7 @@ export default function InfraDeskConsolePage() {
             const updated = await apiClient.adminResetUserPassword(userId, newPass);
             setNotice({
               tone: "normal",
-              text: `[IAM] Credencial redefinida para ${updated.email}.`,
+              text: `Senha redefinida para ${updated.email}.`,
             });
           }}
         />
@@ -2130,7 +2684,7 @@ export default function InfraDeskConsolePage() {
           onClose={() => setChangeOwnPasswordOpen(false)}
           onSubmit={async (currentPass, newPass) => {
             await apiClient.changeOwnPassword(currentPass, newPass);
-            setNotice({ tone: "normal", text: "[IAM] Sua senha de acesso foi atualizada." });
+            setNotice({ tone: "normal", text: "Sua senha foi atualizada com sucesso." });
           }}
         />
       )}
@@ -2146,8 +2700,8 @@ export default function InfraDeskConsolePage() {
               tone: "normal",
               text:
                 mode === "clean"
-                  ? "[DB_RESET] Banco zerado para produção. Mantida apenas a conta Admin padrão."
-                  : "[DB_RESET] Banco reinicializado com dataset de demonstração.",
+                  ? "Banco resetado para produção limpa (mantida apenas a conta Admin padrão)."
+                  : "Banco reinicializado com ambiente de demonstração.",
             });
           }}
         />

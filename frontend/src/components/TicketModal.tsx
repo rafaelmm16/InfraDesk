@@ -83,29 +83,28 @@ export function CreateTicketModal({
   };
 
   const inputCls =
-    "w-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5 text-xs text-[var(--ink-primary)] outline-none focus:border-[var(--accent-primary)] disabled:opacity-65";
-  const labelCls =
-    "mb-1 block font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-secondary)]";
+    "w-full rounded-lg border border-(--border-hairline) bg-(--bg-subtle) px-3 py-2 text-xs text-(--ink-primary) outline-none transition focus:border-(--ink-primary) focus:bg-(--bg-surface) disabled:opacity-65";
+  const labelCls = "mb-1.5 block text-[11.5px] font-medium text-(--ink-secondary)";
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl"
+        className="takar-card w-full max-w-lg overflow-hidden"
       >
-        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-5 py-3.5">
-          <div className="flex items-center gap-2 font-[family-name:var(--font-mono)] text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
-            <TicketCheck className="h-4 w-4 text-[var(--accent-primary)]" />
-            <span>ITSM_DISPATCH // ABRIR NOVO CHAMADO</span>
+        <div className="flex items-center justify-between border-b border-(--border-hairline) px-5 py-4">
+          <div className="flex items-center gap-2 text-sm font-semibold tracking-[-0.01em] text-(--ink-primary)">
+            <TicketCheck className="h-4 w-4 text-(--ink-secondary)" />
+            <span>Novo chamado</span>
           </div>
           <button
             onClick={onClose}
-            className="p-1 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-(--border-hairline) text-(--ink-muted) hover:text-(--ink-primary)"
           >
-            <X className="h-4 w-4" />
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
 
@@ -139,16 +138,16 @@ export function CreateTicketModal({
             </div>
 
             <div>
-              <label className={labelCls}>Severidade / SLA</label>
+              <label className={labelCls}>Prioridade / SLA</label>
               <select
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as TicketPriority)}
                 className={inputCls}
               >
-                <option value="critical">P1 · Crítica (SLA 2h)</option>
-                <option value="high">P2 · Alta (SLA 8h)</option>
-                <option value="medium">P3 · Média (SLA 24h)</option>
-                <option value="low">P4 · Baixa (SLA 48h)</option>
+                <option value="critical">P1 · Crítica (2h)</option>
+                <option value="high">P2 · Alta (8h)</option>
+                <option value="medium">P3 · Média (24h)</option>
+                <option value="low">P4 · Baixa (48h)</option>
               </select>
             </div>
           </div>
@@ -172,13 +171,13 @@ export function CreateTicketModal({
 
             {!isRequester && (
               <div>
-                <label className={labelCls}>Analista Responsável</label>
+                <label className={labelCls}>Analista responsável</label>
                 <select
                   value={assigneeId}
                   onChange={(e) => setAssigneeId(e.target.value)}
                   className={inputCls}
                 >
-                  <option value="">QUEUE_N1 (Triagem)</option>
+                  <option value="">Fila de triagem N1</option>
                   {techs.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.name}
@@ -191,7 +190,7 @@ export function CreateTicketModal({
 
           {!isRequester && users.length > 1 && (
             <div>
-              <label className={labelCls}>Importar solicitante do diretório IAM (opcional)</label>
+              <label className={labelCls}>Importar solicitante do diretório (opcional)</label>
               <select
                 defaultValue=""
                 onChange={(e) => handleSelectRegisteredRequester(e.target.value)}
@@ -231,7 +230,7 @@ export function CreateTicketModal({
           </div>
 
           <div>
-            <label className={labelCls}>Diagnóstico / Evidências *</label>
+            <label className={labelCls}>Descrição / Evidências *</label>
             <textarea
               required
               minLength={8}
@@ -243,20 +242,20 @@ export function CreateTicketModal({
             />
           </div>
 
-          <div className="flex justify-end gap-2 border-t border-[var(--border-hairline)] pt-3.5 font-[family-name:var(--font-mono)]">
+          <div className="flex justify-end gap-2 border-t border-(--border-subtle) pt-3.5">
             <button
               type="button"
               onClick={onClose}
-              className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-1.5 text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+              className="rounded-lg border border-(--border-hairline) bg-(--bg-surface) px-3.5 py-2 text-xs font-medium text-(--ink-secondary) hover:bg-(--bg-subtle) hover:text-(--ink-primary)"
             >
-              CANCELAR
+              Cancelar
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="bg-[var(--accent-primary)] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-[var(--accent-hover)] disabled:opacity-50"
+              className="rounded-lg bg-[#171717] px-4 py-2 text-xs font-medium text-white transition hover:bg-[#2d2d2d] disabled:opacity-50 dark:bg-white dark:text-[#171717]"
             >
-              {submitting ? "REGISTRANDO..." : "REGISTRAR CHAMADO"}
+              {submitting ? "Registrando..." : "Registrar chamado"}
             </button>
           </div>
         </form>
@@ -309,64 +308,64 @@ export function TicketDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex justify-end bg-black/35 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <aside
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-xl flex-col border-l border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl"
+        className="flex h-full w-full max-w-xl flex-col border-l border-(--border-hairline) bg-(--bg-surface) shadow-2xl"
       >
-        <div className="flex items-start justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-5 py-4">
+        <div className="flex items-start justify-between border-b border-(--border-hairline) px-5 py-4">
           <div className="pr-4">
-            <div className="flex items-center gap-2 font-[family-name:var(--font-mono)] text-xs">
-              <span className="font-bold text-[var(--accent-primary)]">{ticket.code}</span>
+            <div className="flex items-center gap-2 text-xs">
+              <span className="font-mono font-semibold text-[#4e82b4]">
+                {ticket.code}
+              </span>
               {ticket.autoGenerated && (
-                <span className="border border-red-500/40 bg-red-500/10 px-1.5 py-0.5 text-[10px] text-red-500">
-                  AUTO_TELEMETRY_ALERT
+                <span className="rounded-md bg-red-50 px-2 py-0.5 text-[10.5px] font-medium text-red-600 dark:bg-red-500/15 dark:text-red-400">
+                  Alerta automático
                 </span>
               )}
             </div>
-            <h2 className="mt-1 text-sm font-semibold text-[var(--ink-primary)]">{ticket.title}</h2>
+            <h2 className="mt-1 text-[15px] font-semibold tracking-[-0.01em] text-(--ink-primary)">
+              {ticket.title}
+            </h2>
           </div>
           <button
             onClick={onClose}
-            className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-(--border-hairline) text-(--ink-muted) hover:text-(--ink-primary)"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto p-5 text-xs">
+        <div className="flex-1 space-y-4 overflow-y-auto bg-(--bg-canvas)/50 p-5 text-xs">
           {/* Properties */}
-          <div className="grid grid-cols-2 gap-3 border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3">
+          <div className="grid grid-cols-2 gap-3 rounded-xl border border-(--border-hairline) bg-(--bg-surface) p-4">
             <div>
-              <label className="mb-1 block font-[family-name:var(--font-mono)] text-[10px] uppercase text-[var(--ink-muted)]">
-                STAGE
-              </label>
+              <label className="mb-1 block text-[11px] text-(--ink-muted)">Status</label>
               <select
                 disabled={!canOperate}
                 value={ticket.status}
                 onChange={(e) => void onUpdateStatus(e.target.value as TicketStatus)}
-                className="w-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 font-[family-name:var(--font-mono)] text-xs outline-none focus:border-[var(--accent-primary)] disabled:opacity-60"
+                className="w-full rounded-lg border border-(--border-hairline) bg-(--bg-subtle) px-2.5 py-1.5 text-xs font-medium text-(--ink-primary) outline-none focus:border-(--ink-primary) disabled:opacity-60"
               >
-                <option value="open">OPEN (Aberto)</option>
-                <option value="in_progress">IN_PROGRESS (Em atendimento)</option>
-                <option value="waiting_user">WAITING (Aguardando)</option>
-                <option value="resolved">RESOLVED (Resolvido)</option>
-                <option value="closed">CLOSED (Encerrado)</option>
+                <option value="open">Aberto</option>
+                <option value="in_progress">Em atendimento</option>
+                <option value="waiting_user">Aguardando usuário</option>
+                <option value="resolved">Resolvido</option>
+                <option value="closed">Encerrado</option>
               </select>
             </div>
             <div>
-              <label className="mb-1 block font-[family-name:var(--font-mono)] text-[10px] uppercase text-[var(--ink-muted)]">
-                OWNER
-              </label>
+              <label className="mb-1 block text-[11px] text-(--ink-muted)">Responsável</label>
               {canOperate ? (
                 <select
                   value={ticket.assigneeId || ""}
                   onChange={(e) => void onUpdateAssignee(e.target.value || null)}
-                  className="w-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-xs outline-none focus:border-[var(--accent-primary)]"
+                  className="w-full rounded-lg border border-(--border-hairline) bg-(--bg-subtle) px-2.5 py-1.5 text-xs text-(--ink-primary) outline-none focus:border-(--ink-primary)"
                 >
-                  <option value="">QUEUE_N1</option>
+                  <option value="">Fila de triagem N1</option>
                   {techs.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.name}
@@ -374,24 +373,20 @@ export function TicketDetailModal({
                   ))}
                 </select>
               ) : (
-                <p className="mt-1.5 font-medium text-[var(--ink-primary)]">
-                  {ticket.assigneeName || "Fila de Triagem N1"}
+                <p className="mt-1.5 font-medium text-(--ink-primary)">
+                  {ticket.assigneeName || "Fila de triagem N1"}
                 </p>
               )}
             </div>
             <div>
-              <span className="font-[family-name:var(--font-mono)] text-[10px] uppercase text-[var(--ink-muted)]">
-                REQUESTER
-              </span>
-              <p className="mt-0.5 font-medium">
+              <span className="text-[11px] text-(--ink-muted)">Solicitante</span>
+              <p className="mt-0.5 font-medium text-(--ink-primary)">
                 {ticket.requesterName} · {ticket.requesterDepartment}
               </p>
             </div>
             <div>
-              <span className="font-[family-name:var(--font-mono)] text-[10px] uppercase text-[var(--ink-muted)]">
-                SLA_DEADLINE
-              </span>
-              <p className="tabular mt-0.5 font-[family-name:var(--font-mono)]">
+              <span className="text-[11px] text-(--ink-muted)">Prazo SLA</span>
+              <p className="tabular mt-0.5 font-medium text-(--ink-primary)">
                 {new Date(ticket.slaDueAt).toLocaleString("pt-BR", {
                   dateStyle: "short",
                   timeStyle: "short",
@@ -401,48 +396,56 @@ export function TicketDetailModal({
           </div>
 
           {/* Description */}
-          <div>
-            <h3 className="mb-1.5 font-[family-name:var(--font-mono)] text-[10.5px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-              PAYLOAD // RELATO &amp; EVIDÊNCIA TÉCNICA
+          <div className="rounded-xl border border-(--border-hairline) bg-(--bg-surface) p-4">
+            <h3 className="mb-2 text-[13px] font-semibold tracking-[-0.01em] text-(--ink-primary)">
+              Relato &amp; evidências
             </h3>
-            <p className="whitespace-pre-line border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/50 p-3 font-[family-name:var(--font-mono)] text-[11.5px] leading-relaxed text-[var(--ink-secondary)]">
+            <p className="whitespace-pre-line text-xs leading-relaxed text-(--ink-secondary)">
               {ticket.description}
             </p>
           </div>
 
           {/* Comments */}
-          <div>
-            <h3 className="mb-2 font-[family-name:var(--font-mono)] text-[10.5px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-              WORKLOG // HISTÓRICO DE ATENDIMENTO ({comments.length})
-            </h3>
+          <div className="rounded-xl border border-(--border-hairline) bg-(--bg-surface) p-4">
+            <div className="mb-3 flex items-center gap-2">
+              <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-(--ink-primary)">
+                Histórico de atendimento
+              </h3>
+              <span className="tabular rounded-md bg-(--bg-subtle) px-1.5 py-0.5 text-[11px] font-medium text-(--ink-secondary)">
+                {comments.length}
+              </span>
+            </div>
             {comments.length === 0 ? (
-              <p className="font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-muted)]">
+              <p className="rounded-lg bg-(--bg-subtle) px-3 py-2.5 text-xs text-(--ink-muted)">
                 Sem apontamentos registrados neste protocolo.
               </p>
             ) : (
-              <div className="space-y-3 border-l-2 border-[var(--border-hairline)] pl-3.5">
+              <div className="space-y-2.5">
                 {comments.map((c) => (
-                  <div key={c.id} className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 p-2.5">
-                    <div className="flex items-center justify-between font-[family-name:var(--font-mono)] text-[10.5px] text-[var(--ink-muted)]">
-                      <span>
-                        <strong className="font-semibold text-[var(--ink-primary)]">
+                  <div
+                    key={c.id}
+                    className="rounded-xl border border-(--border-subtle) bg-(--bg-subtle)/60 p-3"
+                  >
+                    <div className="flex items-center justify-between text-[11px] text-(--ink-muted)">
+                      <span className="flex items-center gap-1.5">
+                        <strong className="font-semibold text-(--ink-primary)">
                           {c.authorName}
-                        </strong>{" "}
-                        [{c.authorRole}]
+                        </strong>
+                        <span>· {c.authorRole}</span>
                         {c.internal && (
-                          <span className="ml-1.5 border border-amber-500/40 bg-amber-500/10 px-1 text-[9.5px] text-amber-500">
-                            INTERNAL_NOTE
+                          <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-500/15 dark:text-amber-400">
+                            Nota interna
                           </span>
                         )}
                       </span>
-                      <span>
+                      <span className="tabular">
                         {new Date(c.createdAt).toLocaleTimeString("pt-BR", {
                           hour: "2-digit",
                           minute: "2-digit",
                         })}
                       </span>
                     </div>
-                    <p className="mt-1.5 text-[var(--ink-secondary)]">{c.body}</p>
+                    <p className="mt-1.5 text-xs text-(--ink-secondary)">{c.body}</p>
                   </div>
                 ))}
               </div>
@@ -453,7 +456,7 @@ export function TicketDetailModal({
         {canComment && (
           <form
             onSubmit={handleSend}
-            className="space-y-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 text-xs"
+            className="space-y-2.5 border-t border-(--border-hairline) bg-(--bg-surface) p-4 text-xs"
           >
             <textarea
               rows={2}
@@ -461,32 +464,33 @@ export function TicketDetailModal({
               onChange={(e) => setCommentBody(e.target.value)}
               placeholder={
                 canOperate
-                  ? "Registrar worklog técnico, comando executado ou retorno ao solicitante..."
-                  : "Enviar mensagem ou informação complementar para a equipe de TI..."
+                  ? "Registrar atualização técnica ou retorno ao solicitante..."
+                  : "Enviar mensagem complementar para a equipe de TI..."
               }
-              className="w-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs outline-none focus:border-[var(--accent-primary)]"
+              className="w-full rounded-lg border border-(--border-hairline) bg-(--bg-subtle) px-3 py-2 text-xs outline-none focus:border-(--ink-primary) focus:bg-(--bg-surface)"
             />
-            <div className="flex items-center justify-between font-[family-name:var(--font-mono)]">
+            <div className="flex items-center justify-between">
               {canOperate ? (
-                <label className="flex items-center gap-1.5 text-[10.5px] text-[var(--ink-secondary)]">
+                <label className="flex items-center gap-1.5 text-[11.5px] text-(--ink-secondary)">
                   <input
                     type="checkbox"
                     checked={internalNote}
                     onChange={(e) => setInternalNote(e.target.checked)}
+                    className="rounded"
                   />
-                  NOTA INTERNA (OCULTA DO SOLICITANTE)
+                  Nota interna (oculta do solicitante)
                 </label>
               ) : (
-                <span className="text-[10.5px] text-[var(--ink-muted)]">
-                  CANAL DIRETO COM NOC / SERVICE DESK
+                <span className="text-[11px] text-(--ink-muted)">
+                  Canal direto com o Service Desk
                 </span>
               )}
               <button
                 type="submit"
                 disabled={sending || !commentBody.trim()}
-                className="bg-[var(--accent-primary)] px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-[var(--accent-hover)] disabled:opacity-40"
+                className="rounded-lg bg-[#171717] px-4 py-1.5 text-xs font-medium text-white transition hover:bg-[#2d2d2d] disabled:opacity-40 dark:bg-white dark:text-[#171717]"
               >
-                {canOperate ? "COMMIT LOG" : "ENVIAR"}
+                {canOperate ? "Registrar" : "Enviar"}
               </button>
             </div>
           </form>

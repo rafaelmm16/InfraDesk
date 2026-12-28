@@ -1,23 +1,23 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
-const plexSans = IBM_Plex_Sans({
+const inter = Inter({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700"],
   variable: "--font-sans",
 });
 
-const plexMono = IBM_Plex_Mono({
+const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   weight: ["400", "500"],
   variable: "--font-mono",
 });
 
 export const metadata: Metadata = {
-  title: "InfraDesk · Operações de TI & Inventário AD",
+  title: "InfraDesk · Monitor de Infraestrutura & Inventário AD",
   description:
-    "Console operacional de inventário Active Directory, telemetria de estações e chamados com controle de SLA.",
+    "Plataforma de monitoramento de estações, inventário Active Directory e gestão de incidentes com SLA.",
 };
 
 export default function RootLayout({
@@ -26,8 +26,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR" className={`dark ${plexSans.variable} ${plexMono.variable}`}>
-      <body className="min-h-screen font-[family-name:var(--font-sans)] text-[13px] leading-normal antialiased">
+    <html lang="pt-BR" className={`${inter.variable} ${jetbrainsMono.variable}`}>
+      <body className="min-h-screen font-sans text-[13px] leading-normal antialiased">
         {children}
       </body>
     </html>

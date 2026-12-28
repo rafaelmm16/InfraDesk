@@ -5,10 +5,10 @@ import { Database, KeyRound, ShieldCheck, X } from "lucide-react";
 import type { Role, User } from "@/lib/types";
 
 const ROLE_DESCRIPTIONS: Record<Role, string> = {
-  admin: "ROOT / ADMIN — Acesso irrestrito: CMDB, chamados, syslog, diretório IAM e reset do banco.",
-  technician: "NOC / TECH N2 — Gerencia nodes/AD, telemetria e atende toda a fila de incidentes.",
-  requester: "REQUESTER — Portal de colaborador: abre e acompanha exclusivamente os próprios chamados.",
-  viewer: "AUDIT / RO — Somente leitura em dashboards, nodes, chamados e trilha de auditoria.",
+  admin: "Acesso total ao CMDB, chamados, auditoria, gestão de usuários e reset do banco.",
+  technician: "Gerencia estações, sincronização AD, telemetria e toda a fila de incidentes.",
+  requester: "Portal do colaborador: abre e acompanha exclusivamente os próprios chamados.",
+  viewer: "Somente leitura em dashboards, estações, chamados e trilha de auditoria.",
 };
 
 interface UserFormModalProps {
@@ -94,37 +94,34 @@ export function UserFormModal({
   };
 
   const inputCls =
-    "w-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5 text-xs text-[var(--ink-primary)] outline-none focus:border-[var(--accent-primary)] disabled:opacity-50";
-  const labelCls =
-    "mb-1 block font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-secondary)]";
+    "w-full rounded-lg border border-(--border-hairline) bg-(--bg-subtle) px-3 py-2 text-xs text-(--ink-primary) outline-none transition focus:border-(--ink-primary) focus:bg-(--bg-surface) disabled:opacity-50";
+  const labelCls = "mb-1.5 block text-[11.5px] font-medium text-(--ink-secondary)";
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl"
+        className="takar-card w-full max-w-lg overflow-hidden"
       >
-        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-5 py-3.5">
-          <div className="flex items-center gap-2 font-[family-name:var(--font-mono)] text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
-            <ShieldCheck className="h-4 w-4 text-[var(--accent-primary)]" />
-            <span>
-              {editingUser ? "IAM_DIRECTORY // EDITAR IDENTIDADE" : "IAM_DIRECTORY // PROVISIONAR CONTA"}
-            </span>
+        <div className="flex items-center justify-between border-b border-(--border-hairline) px-5 py-4">
+          <div className="flex items-center gap-2 text-sm font-semibold tracking-[-0.01em] text-(--ink-primary)">
+            <ShieldCheck className="h-4 w-4 text-(--ink-secondary)" />
+            <span>{editingUser ? "Editar usuário" : "Provisionar usuário"}</span>
           </div>
           <button
             onClick={onClose}
-            className="p-1 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-(--border-hairline) text-(--ink-muted) hover:text-(--ink-primary)"
           >
-            <X className="h-4 w-4" />
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3.5 p-5 text-xs">
           {error && (
-            <div className="border-l-2 border-red-500 bg-red-500/10 px-3 py-2 font-[family-name:var(--font-mono)] text-[11.5px] text-red-600 dark:text-red-400">
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400">
               {error}
             </div>
           )}
@@ -150,7 +147,7 @@ export function UserFormModal({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="ana.ribeiro@empresa.com.br"
-                className={`${inputCls} font-[family-name:var(--font-mono)]`}
+                className={inputCls}
               />
             </div>
           </div>
@@ -180,35 +177,33 @@ export function UserFormModal({
           </div>
 
           <div>
-            <label className={labelCls}>Escopo de Permissão (RBAC) *</label>
+            <label className={labelCls}>Perfil de permissão (RBAC) *</label>
             <select
               disabled={isSelf}
               value={role}
               onChange={(e) => setRole(e.target.value as Role)}
-              className={`${inputCls} font-[family-name:var(--font-mono)]`}
+              className={inputCls}
             >
-              <option value="requester">REQUESTER — Solicitante / Colaborador</option>
-              <option value="technician">NOC / TECH N2 — Suporte &amp; Infraestrutura</option>
-              <option value="viewer">AUDIT / RO — Governança (Somente Leitura)</option>
-              <option value="admin">ROOT / ADMIN — Administrador do Sistema</option>
+              <option value="requester">Solicitante — Colaborador</option>
+              <option value="technician">Técnico N2 — Suporte &amp; Infraestrutura</option>
+              <option value="viewer">Auditoria — Somente Leitura</option>
+              <option value="admin">Administrador — Acesso Total</option>
             </select>
-            <p className="mt-1.5 font-[family-name:var(--font-mono)] text-[10.5px] text-[var(--ink-muted)]">
-              {ROLE_DESCRIPTIONS[role]}
-            </p>
+            <p className="mt-1.5 text-[11px] text-(--ink-muted)">{ROLE_DESCRIPTIONS[role]}</p>
           </div>
 
           {!editingUser && (
             <div>
-              <div className="mb-1 flex items-center justify-between">
-                <label className="font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-secondary)]">
-                  Credencial Inicial (mín. 6 caracteres) *
+              <div className="mb-1.5 flex items-center justify-between">
+                <label className="text-[11.5px] font-medium text-(--ink-secondary)">
+                  Senha inicial (mín. 6 caracteres) *
                 </label>
                 <button
                   type="button"
                   onClick={generateTempPassword}
-                  className="font-[family-name:var(--font-mono)] text-[10.5px] text-[var(--accent-primary)] hover:underline"
+                  className="text-[11px] font-medium text-[#4e82b4] hover:underline"
                 >
-                  GERAR_CHAVE
+                  Gerar senha
                 </button>
               </div>
               <input
@@ -218,46 +213,43 @@ export function UserFormModal({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Defina uma senha inicial"
-                className={`${inputCls} font-[family-name:var(--font-mono)]`}
+                className={`${inputCls} font-mono`}
               />
             </div>
           )}
 
-          <div className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2">
-            <label className="flex items-center gap-2 font-[family-name:var(--font-mono)] text-[11px] font-medium text-[var(--ink-primary)]">
+          <div className="rounded-xl border border-(--border-hairline) bg-(--bg-subtle) px-3 py-2.5">
+            <label className="flex items-center gap-2 text-xs font-medium text-(--ink-primary)">
               <input
                 type="checkbox"
                 disabled={isSelf}
                 checked={active}
                 onChange={(e) => setActive(e.target.checked)}
+                className="rounded"
               />
-              <span>TOKEN_ENABLED (permitir autenticação JWT)</span>
+              <span>Conta ativa (permitir login na plataforma)</span>
             </label>
             {isSelf && (
-              <p className="mt-1 font-[family-name:var(--font-mono)] text-[10.5px] text-[var(--ink-muted)]">
-                Proteção ativa: sua própria sessão ROOT não pode ser revogada.
+              <p className="mt-1 text-[11px] text-(--ink-muted)">
+                Sua própria conta de administrador não pode ser desativada.
               </p>
             )}
           </div>
 
-          <div className="flex justify-end gap-2 border-t border-[var(--border-hairline)] pt-3.5 font-[family-name:var(--font-mono)]">
+          <div className="flex justify-end gap-2 border-t border-(--border-subtle) pt-3.5">
             <button
               type="button"
               onClick={onClose}
-              className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-1.5 text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+              className="rounded-lg border border-(--border-hairline) bg-(--bg-surface) px-3.5 py-2 text-xs font-medium text-(--ink-secondary) hover:bg-(--bg-subtle)"
             >
-              CANCELAR
+              Cancelar
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="bg-[var(--accent-primary)] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-[var(--accent-hover)] disabled:opacity-50"
+              className="rounded-lg bg-[#171717] px-4 py-2 text-xs font-medium text-white transition hover:bg-[#2d2d2d] disabled:opacity-50 dark:bg-white dark:text-[#171717]"
             >
-              {submitting
-                ? "PROCESSANDO..."
-                : editingUser
-                  ? "SALVAR ALTERAÇÕES"
-                  : "PROVISIONAR CONTA"}
+              {submitting ? "Salvando..." : editingUser ? "Salvar alterações" : "Criar usuário"}
             </button>
           </div>
         </form>
@@ -302,51 +294,49 @@ export function AdminResetPasswordModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl"
+        className="takar-card w-full max-w-md overflow-hidden"
       >
-        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-5 py-3.5">
-          <div className="flex items-center gap-2 font-[family-name:var(--font-mono)] text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
-            <KeyRound className="h-4 w-4 text-[var(--accent-primary)]" />
-            <span>IAM_KEY_ROTATION // REDEFINIR SENHA</span>
+        <div className="flex items-center justify-between border-b border-(--border-hairline) px-5 py-4">
+          <div className="flex items-center gap-2 text-sm font-semibold tracking-[-0.01em] text-(--ink-primary)">
+            <KeyRound className="h-4 w-4 text-(--ink-secondary)" />
+            <span>Redefinir senha</span>
           </div>
           <button
             onClick={onClose}
-            className="p-1 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-(--border-hairline) text-(--ink-muted) hover:text-(--ink-primary)"
           >
-            <X className="h-4 w-4" />
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3.5 p-5 text-xs">
           {error && (
-            <div className="border-l-2 border-red-500 bg-red-500/10 px-3 py-2 font-[family-name:var(--font-mono)] text-[11.5px] text-red-600 dark:text-red-400">
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400">
               {error}
             </div>
           )}
 
-          <div className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2">
-            <div className="font-medium text-[var(--ink-primary)]">{targetUser.name}</div>
-            <div className="font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-muted)]">
-              {targetUser.email}
-            </div>
+          <div className="rounded-xl border border-(--border-hairline) bg-(--bg-subtle) px-3 py-2.5">
+            <div className="font-medium text-(--ink-primary)">{targetUser.name}</div>
+            <div className="text-[11px] text-(--ink-muted)">{targetUser.email}</div>
           </div>
 
           <div>
-            <div className="mb-1 flex items-center justify-between">
-              <label className="font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-secondary)]">
-                Nova Chave de Acesso *
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="text-[11.5px] font-medium text-(--ink-secondary)">
+                Nova senha *
               </label>
               <button
                 type="button"
                 onClick={generateTemp}
-                className="font-[family-name:var(--font-mono)] text-[10.5px] text-[var(--accent-primary)] hover:underline"
+                className="text-[11px] font-medium text-[#4e82b4] hover:underline"
               >
-                GERAR_CHAVE
+                Gerar senha
               </button>
             </div>
             <input
@@ -356,24 +346,24 @@ export function AdminResetPasswordModal({
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="Mínimo de 6 caracteres"
-              className="w-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5 font-[family-name:var(--font-mono)] text-xs text-[var(--ink-primary)] outline-none focus:border-[var(--accent-primary)]"
+              className="w-full rounded-lg border border-(--border-hairline) bg-(--bg-subtle) px-3 py-2 font-mono text-xs text-(--ink-primary) outline-none focus:border-(--ink-primary) focus:bg-(--bg-surface)"
             />
           </div>
 
-          <div className="flex justify-end gap-2 border-t border-[var(--border-hairline)] pt-3.5 font-[family-name:var(--font-mono)]">
+          <div className="flex justify-end gap-2 border-t border-(--border-subtle) pt-3.5">
             <button
               type="button"
               onClick={onClose}
-              className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-1.5 text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+              className="rounded-lg border border-(--border-hairline) bg-(--bg-surface) px-3.5 py-2 text-xs font-medium text-(--ink-secondary) hover:bg-(--bg-subtle)"
             >
-              CANCELAR
+              Cancelar
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="bg-[var(--accent-primary)] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-[var(--accent-hover)] disabled:opacity-50"
+              className="rounded-lg bg-[#171717] px-4 py-2 text-xs font-medium text-white transition hover:bg-[#2d2d2d] disabled:opacity-50 dark:bg-white dark:text-[#171717]"
             >
-              {submitting ? "ROTACIONANDO..." : "CONFIRMAR CREDENCIAL"}
+              {submitting ? "Salvando..." : "Confirmar senha"}
             </button>
           </div>
         </form>
@@ -413,41 +403,40 @@ export function ChangePasswordModal({ onClose, onSubmit }: ChangePasswordModalPr
   };
 
   const inputCls =
-    "w-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5 font-[family-name:var(--font-mono)] text-xs text-[var(--ink-primary)] outline-none focus:border-[var(--accent-primary)]";
-  const labelCls =
-    "mb-1 block font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-wider text-[var(--ink-secondary)]";
+    "w-full rounded-lg border border-(--border-hairline) bg-(--bg-subtle) px-3 py-2 text-xs text-(--ink-primary) outline-none focus:border-(--ink-primary) focus:bg-(--bg-surface)";
+  const labelCls = "mb-1.5 block text-[11.5px] font-medium text-(--ink-secondary)";
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl"
+        className="takar-card w-full max-w-md overflow-hidden"
       >
-        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-5 py-3.5">
-          <div className="flex items-center gap-2 font-[family-name:var(--font-mono)] text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
-            <KeyRound className="h-4 w-4 text-[var(--accent-primary)]" />
-            <span>OPERATOR_SECURITY // ALTERAR SENHA</span>
+        <div className="flex items-center justify-between border-b border-(--border-hairline) px-5 py-4">
+          <div className="flex items-center gap-2 text-sm font-semibold tracking-[-0.01em] text-(--ink-primary)">
+            <KeyRound className="h-4 w-4 text-(--ink-secondary)" />
+            <span>Alterar minha senha</span>
           </div>
           <button
             onClick={onClose}
-            className="p-1 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-(--border-hairline) text-(--ink-muted) hover:text-(--ink-primary)"
           >
-            <X className="h-4 w-4" />
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3.5 p-5 text-xs">
           {error && (
-            <div className="border-l-2 border-red-500 bg-red-500/10 px-3 py-2 font-[family-name:var(--font-mono)] text-[11.5px] text-red-600 dark:text-red-400">
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400">
               {error}
             </div>
           )}
 
           <div>
-            <label className={labelCls}>Senha Atual *</label>
+            <label className={labelCls}>Senha atual *</label>
             <input
               type="password"
               required
@@ -459,7 +448,7 @@ export function ChangePasswordModal({ onClose, onSubmit }: ChangePasswordModalPr
           </div>
 
           <div>
-            <label className={labelCls}>Nova Senha (mín. 6 caracteres) *</label>
+            <label className={labelCls}>Nova senha (mín. 6 caracteres) *</label>
             <input
               type="password"
               required
@@ -471,7 +460,7 @@ export function ChangePasswordModal({ onClose, onSubmit }: ChangePasswordModalPr
           </div>
 
           <div>
-            <label className={labelCls}>Confirmar Nova Senha *</label>
+            <label className={labelCls}>Confirmar nova senha *</label>
             <input
               type="password"
               required
@@ -482,20 +471,20 @@ export function ChangePasswordModal({ onClose, onSubmit }: ChangePasswordModalPr
             />
           </div>
 
-          <div className="flex justify-end gap-2 border-t border-[var(--border-hairline)] pt-3.5 font-[family-name:var(--font-mono)]">
+          <div className="flex justify-end gap-2 border-t border-(--border-subtle) pt-3.5">
             <button
               type="button"
               onClick={onClose}
-              className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-1.5 text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+              className="rounded-lg border border-(--border-hairline) bg-(--bg-surface) px-3.5 py-2 text-xs font-medium text-(--ink-secondary) hover:bg-(--bg-subtle)"
             >
-              CANCELAR
+              Cancelar
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="bg-[var(--accent-primary)] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-[var(--accent-hover)] disabled:opacity-50"
+              className="rounded-lg bg-[#171717] px-4 py-2 text-xs font-medium text-white transition hover:bg-[#2d2d2d] disabled:opacity-50 dark:bg-white dark:text-[#171717]"
             >
-              {submitting ? "ATUALIZANDO..." : "SALVAR CREDENCIAL"}
+              {submitting ? "Atualizando..." : "Salvar senha"}
             </button>
           </div>
         </form>
@@ -526,91 +515,91 @@ export function DatabaseResetModal({ onClose, onConfirm }: DatabaseResetModalPro
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl"
+        className="takar-card w-full max-w-md overflow-hidden"
       >
-        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-5 py-3.5">
-          <div className="flex items-center gap-2 font-[family-name:var(--font-mono)] text-xs font-semibold uppercase tracking-wider text-red-500">
+        <div className="flex items-center justify-between border-b border-(--border-hairline) px-5 py-4">
+          <div className="flex items-center gap-2 text-sm font-semibold tracking-[-0.01em] text-red-600 dark:text-red-400">
             <Database className="h-4 w-4" />
-            <span>STORAGE_WIPE // RESETAR BANCO SQLITE</span>
+            <span>Resetar banco de dados</span>
           </div>
           <button
             onClick={onClose}
-            className="p-1 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-(--border-hairline) text-(--ink-muted) hover:text-(--ink-primary)"
           >
-            <X className="h-4 w-4" />
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
 
         <form onSubmit={handleConfirm} className="space-y-3.5 p-5 text-xs">
-          <p className="leading-relaxed text-[var(--ink-secondary)]">
+          <p className="leading-relaxed text-(--ink-secondary)">
             Esta operação executa limpeza transacional de todos os nodes, amostras de telemetria,
-            incidentes e contas adicionais no banco SQLite. Selecione o perfil de bootstrap:
+            incidentes e contas adicionais no banco SQLite. Selecione o perfil inicial:
           </p>
 
           <div className="space-y-2">
             <label
-              className={`block cursor-pointer border p-3 ${
+              className={`block cursor-pointer rounded-xl border p-3 transition ${
                 mode === "clean"
-                  ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]"
-                  : "border-[var(--border-hairline)] bg-[var(--bg-subtle)]"
+                  ? "border-[#171717] bg-(--bg-subtle) dark:border-white"
+                  : "border-(--border-hairline) bg-(--bg-surface)"
               }`}
             >
-              <div className="flex items-center gap-2 font-[family-name:var(--font-mono)] text-[11.5px] font-semibold text-[var(--ink-primary)]">
+              <div className="flex items-center gap-2 text-xs font-semibold text-(--ink-primary)">
                 <input
                   type="radio"
                   name="resetMode"
                   checked={mode === "clean"}
                   onChange={() => setMode("clean")}
                 />
-                <span>CLEAN_PROD (Recomendado)</span>
+                <span>Produção limpa (Recomendado)</span>
               </div>
-              <p className="mt-1 pl-5 text-[11px] text-[var(--ink-secondary)]">
-                Remove todos os dados fictícios e mantém exclusivamente a conta ROOT inicial (
-                <code className="font-[family-name:var(--font-mono)]">admin@infradesk.dev</code>).
+              <p className="mt-1 pl-5 text-[11px] text-(--ink-secondary)">
+                Remove dados fictícios e mantém apenas a conta Admin inicial (
+                <code className="font-mono">admin@infradesk.dev</code>).
               </p>
             </label>
 
             <label
-              className={`block cursor-pointer border p-3 ${
+              className={`block cursor-pointer rounded-xl border p-3 transition ${
                 mode === "demo"
-                  ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]"
-                  : "border-[var(--border-hairline)] bg-[var(--bg-subtle)]"
+                  ? "border-[#171717] bg-(--bg-subtle) dark:border-white"
+                  : "border-(--border-hairline) bg-(--bg-surface)"
               }`}
             >
-              <div className="flex items-center gap-2 font-[family-name:var(--font-mono)] text-[11.5px] font-semibold text-[var(--ink-primary)]">
+              <div className="flex items-center gap-2 text-xs font-semibold text-(--ink-primary)">
                 <input
                   type="radio"
                   name="resetMode"
                   checked={mode === "demo"}
                   onChange={() => setMode("demo")}
                 />
-                <span>SEED_LAB_DEMO</span>
+                <span>Ambiente de demonstração</span>
               </div>
-              <p className="mt-1 pl-5 text-[11px] text-[var(--ink-secondary)]">
+              <p className="mt-1 pl-5 text-[11px] text-(--ink-secondary)">
                 Provisiona 4 perfis RBAC de laboratório, 6 servidores/estações AD e incidentes de teste.
               </p>
             </label>
           </div>
 
-          <div className="flex justify-end gap-2 border-t border-[var(--border-hairline)] pt-3.5 font-[family-name:var(--font-mono)]">
+          <div className="flex justify-end gap-2 border-t border-(--border-subtle) pt-3.5">
             <button
               type="button"
               onClick={onClose}
-              className="border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-1.5 text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+              className="rounded-lg border border-(--border-hairline) bg-(--bg-surface) px-3.5 py-2 text-xs font-medium text-(--ink-secondary) hover:bg-(--bg-subtle)"
             >
-              ABORTAR
+              Cancelar
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="bg-red-600 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-red-700 disabled:opacity-50"
+              className="rounded-lg bg-red-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-red-700 disabled:opacity-50"
             >
-              {submitting ? "EXECUTANDO WIPE..." : "EXECUTAR RESET"}
+              {submitting ? "Resetando..." : "Executar reset"}
             </button>
           </div>
         </form>
